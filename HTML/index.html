@@ -1,27 +1,47 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Transition Smart</title>
     <link rel="stylesheet" href="../CSS/style.css">
 </head>
+
 <body>
 
-    <!-- Navigation Bar with Toggle Button on the Right -->
     <nav class="navbar">
-        <button id="sidebarToggle" class="sidebar-toggle" aria-label="Toggle Sidebar">
-            <span></span>
-            <span></span>
-            <span></span>
-        </button>
+        <!-- Far Right: Brand Name & Sidebar Toggle -->
+        <div class="nav-right">
+            <button id="sidebarToggle" class="sidebar-toggle" aria-label="Toggle Sidebar">
+                <span></span>
+                <span></span>
+                <span></span>
+            </button>
+            <span class="brand-name">aZcend</span>
+        </div>
+
+        <!-- Far Right: Profile Option -->
+        <div class="nav-right">
+            <a href="#profile" class="profile-link" aria-label="Profile">
+                <svg class="profile-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                    stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
+                    <circle cx="12" cy="7" r="4"></circle>
+                </svg>
+                <span class="profile-text">Profile</span>
+            </a>
+        </div>
     </nav>
 
     <!-- Center Hero Section -->
     <main class="hero">
         <div class="hero-content">
-            <h1>Transition Smart. Step Forward.</h1>
-            <button class="cta-button">Get Started</button>
+            <h1>Transition Smart.<br>Step Forward.</h1>
+            <a href="#get-started" class="apple-link-btn">
+                Get started
+                <span class="arrow">&rsaquo;</span>
+            </a>
         </div>
     </main>
 
@@ -29,7 +49,6 @@
     <aside id="rightSidebar" class="sidebar">
         <div class="sidebar-content">
             <h3>Menu</h3>
-            <p>Collapsible sidebar content goes here.</p>
         </div>
     </aside>
 
@@ -38,4 +57,5 @@
 
     <script src="../JS/script.js"></script>
 </body>
+
 </html>

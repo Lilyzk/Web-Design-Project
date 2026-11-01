@@ -7,27 +7,57 @@
 body {
     background-color: #ffffff;
     color: #000000;
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
     height: 100vh;
     overflow: hidden;
     display: flex;
     flex-direction: column;
+    -webkit-font-smoothing: antialiased;
 }
 
 /* Navigation Bar */
 .navbar {
-    height: 64px;
-    width: 100%;
-    background-color: #ffffff;
-    border-bottom: 1px solid #000000;
     display: flex;
+    justify-content: space-between;
     align-items: center;
-    justify-content: flex-end;
-    padding: 0 24px;
-    z-index: 100;
+    padding: 1rem 1.5rem;
 }
 
-/* Toggle Button in Navbar Right Corner */
+.nav-left,
+.nav-right {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+}
+
+.profile-link {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    text-decoration: none;
+    color: inherit;
+}
+
+.profile-icon {
+    width: 20px;
+    height: 20px;
+}
+
+/* Brand & Toggle Section (Far Right) */
+.nav-right {
+    display: flex;
+    align-items: center;
+    gap: 20px;
+}
+
+.brand-name {
+    font-size: 0.95rem;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    color: #1d1d1f;
+}
+
+/* Toggle Button */
 .sidebar-toggle {
     background: transparent;
     border: none;
@@ -35,21 +65,20 @@ body {
     display: flex;
     flex-direction: column;
     justify-content: space-around;
-    width: 28px;
-    height: 22px;
+    width: 22px;
+    height: 16px;
     padding: 0;
-    z-index: 1001;
 }
 
 .sidebar-toggle span {
     width: 100%;
-    height: 2.5px;
-    background-color: #000000;
+    height: 1.5px;
+    background-color: #1d1d1f;
     border-radius: 2px;
-    transition: transform 0.3s ease, opacity 0.3s ease;
+    transition: all 0.3s ease;
 }
 
-/* Center Hero Content */
+/* Center Hero Section */
 .hero {
     flex: 1;
     display: flex;
@@ -57,48 +86,56 @@ body {
     align-items: center;
     text-align: center;
     padding: 20px;
+    margin-top: 52px;
 }
 
 .hero-content h1 {
-    font-size: 3.25rem;
+    font-size: 3.5rem;
     font-weight: 700;
-    color: #000000;
-    margin-bottom: 24px;
-    letter-spacing: -0.025em;
-    max-width: 800px;
+    color: #1d1d1f;
+    margin-bottom: 16px;
+    letter-spacing: -0.015em;
+    line-height: 1.1;
 }
 
-.cta-button {
-    background-color: #000000;
-    color: #ffffff;
-    border: none;
-    padding: 14px 32px;
-    font-size: 1rem;
-    font-weight: 600;
-    border-radius: 6px;
-    cursor: pointer;
-    transition: background-color 0.2s ease, transform 0.1s ease;
+/* Apple-style Link Button ("Find a store" type) */
+.apple-link-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    color: #525558;
+    text-decoration: none;
+    font-size: 1.1rem;
+    font-weight: 400;
+    transition: opacity 0.2s ease;
 }
 
-.cta-button:hover {
-    background-color: #333333;
+.apple-link-btn .arrow {
+    font-size: 1.4rem;
+    line-height: 1;
+    font-weight: 300;
+    transition: transform 0.2s ease;
 }
 
-.cta-button:active {
-    transform: scale(0.98);
+.apple-link-btn:hover {
+    text-decoration: underline;
+}
+
+.apple-link-btn:hover .arrow {
+    transform: translateX(3px);
 }
 
 /* Collapsible Right Sidebar */
 .sidebar {
     position: fixed;
-    top: 0;
+    top: 52px;
     right: 0;
     width: 320px;
-    height: 100vh;
+    height: calc(100vh - 52px);
     background-color: #ffffff;
-    border-left: 1px solid #000000;
+    border-left: 1px solid #e5e5e7;
     transform: translateX(100%);
-    transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+    transition: transform 0.4s cubic-bezier(0.16, 1, 0.3, 1);
     z-index: 1000;
 }
 
@@ -107,19 +144,19 @@ body {
 }
 
 .sidebar-content {
-    padding: 88px 28px 28px 28px;
+    padding: 32px;
 }
 
 .sidebar-content h3 {
-    font-size: 1.25rem;
-    color: #000000;
+    font-size: 1.1rem;
+    font-weight: 600;
+    color: #1d1d1f;
     margin-bottom: 12px;
 }
 
 .sidebar-content p {
-    color: #000000;
-    font-size: 0.95rem;
-    line-height: 1.5;
+    color: #86868b;
+    font-size: 0.9rem;
 }
 
 /* Dim Backdrop Overlay */
@@ -129,7 +166,7 @@ body {
     left: 0;
     width: 100vw;
     height: 100vh;
-    background-color: rgba(0, 0, 0, 0.3);
+    background-color: rgba(0, 0, 0, 0.2);
     opacity: 0;
     visibility: hidden;
     transition: opacity 0.3s ease, visibility 0.3s ease;
@@ -139,4 +176,29 @@ body {
 .overlay.active {
     opacity: 1;
     visibility: visible;
+}
+
+/* Local Inter Font Setup */
+@font-face {
+    font-family: 'Inter';
+    src: url('fonts/Inter-Regular.woff2') format('woff2');
+    font-weight: 400;
+    font-style: normal;
+    font-display: swap;
+}
+
+@font-face {
+    font-family: 'Inter';
+    src: url('fonts/Inter-Medium.woff2') format('woff2');
+    font-weight: 500;
+    font-style: normal;
+    font-display: swap;
+}
+
+@font-face {
+    font-family: 'Inter';
+    src: url('fonts/Inter-Bold.woff2') format('woff2');
+    font-weight: 700;
+    font-style: normal;
+    font-display: swap;
 }
