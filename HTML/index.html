@@ -3,58 +3,609 @@
 
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Transition Smart</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <title>AZCEND | Transition Smart. Step Forward.</title>
+    <link
+        href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,500&family=DM+Sans:wght@300;400;500;600;700&display=swap"
+        rel="stylesheet">
     <link rel="stylesheet" href="../CSS/style.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 </head>
 
 <body>
-
-    <nav class="navbar">
-        <!-- Far Right: Brand Name & Sidebar Toggle -->
-        <div class="nav-right">
-            <button id="sidebarToggle" class="sidebar-toggle" aria-label="Toggle Sidebar">
-                <span></span>
-                <span></span>
-                <span></span>
-            </button>
-            <span class="brand-name">aZcend</span>
-        </div>
-
-        <!-- Far Right: Profile Option -->
-        <div class="nav-right">
-            <a href="#profile" class="profile-link" aria-label="Profile">
-                <svg class="profile-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-                    stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
-                    <circle cx="12" cy="7" r="4"></circle>
-                </svg>
-                <span class="profile-text">Profile</span>
-            </a>
+    <nav>
+        <div class="nb">
+            <div class="logo" onclick="go('home')"><svg viewBox="50 30 200 156" width="46" height="36" role="img"
+                    aria-label="AZCEND logo">
+                    <path fill="#5681c4"
+                        d="M109 36L55 157L82 181L145 141L131 109L110 120L128 81L173 181L200 158L183 117L246 76L156 37L175 79L146 36Z" />
+                </svg>AZCEND</div>
+            <div class="tabs" id="tabs"></div><button class="planb" id="planb"
+                onclick="openPlans()">Free</button><button class="av" id="av" onclick="avClick()"
+                aria-label="Profile"></button>
         </div>
     </nav>
+    <main>
 
-    <!-- Center Hero Section -->
-    <main class="hero">
-        <div class="hero-content">
-            <h1>Transition Smart.<br>Step Forward.</h1>
-            <a href="#get-started" class="apple-link-btn">
-                Get started
-                <span class="arrow">&rsaquo;</span>
-            </a>
-        </div>
+        <section class="page on" id="p-home">
+            <div class="hero"><span class="badge">Your university companion</span>
+                <h1 class="slogan">Transition smart.<br><span>Step forward.</span></h1>
+                <p class="lead">A better way to navigate what’s next.</p><button class="btn" onclick="start()"><span>Get
+                        started</span><span aria-hidden="true">↗</span></button>
+                <p class="hero-cap">Calendar, map, study tools and community in one place.</p>
+            </div>
+            <div class="sec">
+                <div class="sh">
+                    <h2>Everything you need to <em>get started.</em></h2>
+                    <p class="muted">Make the most of your university experience.</p>
+                </div>
+                <div class="feat2">
+                    <div class="fc2" onclick="go('transition')" onkeydown="if(event.key==='Enter')go('transition')"
+                        role="link" tabindex="0"><i class="ic"><svg viewBox="0 0 24 24" aria-hidden="true">
+                                <rect x="3.5" y="5" width="17" height="15" rx="2.5" />
+                                <path d="M8 3v4M16 3v4M3.5 10h17" />
+                            </svg></i>
+                        <h3>Stay organized</h3>
+                        <p class="muted">Manage classes, deadlines and study schedules.</p>
+                    </div>
+                    <div class="fc2" onclick="go('map')" onkeydown="if(event.key==='Enter')go('map')" role="link"
+                        tabindex="0"><i class="ic"><svg viewBox="0 0 24 24" aria-hidden="true">
+                                <circle cx="12" cy="12" r="9" />
+                                <path d="M15.5 8.5l-2 5-5 2 2-5z" />
+                            </svg></i>
+                        <h3>Find your way</h3>
+                        <p class="muted">Discover nearby services and useful locations.</p>
+                    </div>
+                    <div class="fc2" onclick="go('net')" onkeydown="if(event.key==='Enter')go('net')" role="link"
+                        tabindex="0"><i class="ic"><svg viewBox="0 0 24 24" aria-hidden="true">
+                                <circle cx="9" cy="9" r="3" />
+                                <path d="M3.5 19c.6-3 2.8-4.5 5.5-4.5s4.9 1.5 5.5 4.5" />
+                                <circle cx="17" cy="9.5" r="2.4" />
+                                <path d="M16.5 14.6c2.4.1 3.9 1.5 4.5 4" />
+                            </svg></i>
+                        <h3>Build connections</h3>
+                        <p class="muted">Find events, clubs and communities.</p>
+                    </div>
+                    <div class="fc2" onclick="go('self')" onkeydown="if(event.key==='Enter')go('self')" role="link"
+                        tabindex="0"><i class="ic"><svg viewBox="0 0 24 24" aria-hidden="true">
+                                <path d="M12 20v-9" />
+                                <path d="M12 11c0-3.5-2.3-5.5-6-5.5 0 3.7 2.3 5.5 6 5.5z" />
+                                <path d="M12 13c0-3 2-5 5.5-5 0 3.2-2 5-5.5 5z" />
+                            </svg></i>
+                        <h3>Become independent</h3>
+                        <p class="muted">Build everyday skills and routines.</p>
+                    </div>
+                </div>
+            </div>
+            <div class="video rv">
+                <div class="vh">
+                    <h2>See how AZCEND <em>works</em></h2>
+                    <p class="muted">A quick walkthrough of the calendar, map and study tools.</p>
+                </div>
+                <div class="vbox" id="vbox" onclick="playVid()" onkeydown="if(event.key==='Enter')playVid()"
+                    role="button" tabindex="0" aria-label="Play intro video">
+                    <div class="vplay"><svg viewBox="0 0 24 24" aria-hidden="true">
+                            <path d="M8 5v14l11-7z" />
+                        </svg></div><span class="vcap" id="vcap">Intro video</span>
+                </div>
+            </div>
+            <section class="aboutc">
+                <div class="ab-head"><span class="lab">About us</span>
+                    <h2>About <span>AZCEND</span></h2>
+                    <p>AZCEND is an online companion for students moving from high school to university. It turns your
+                        timetable into a calendar with reminders, shows you what’s nearby, and helps you build the
+                        habits that make first year easier.</p>
+                    <p>Your classes, study routines and campus life live in one place, so you spend less time organizing
+                        and more time settling in.</p>
+                </div>
+                <div class="ab-cols">
+                    <div><span class="n">01</span>
+                        <h3>Smart Calendar</h3>
+                        <p>Drop in your timetable or add events in one click. Classes, deadlines and goals get reminders
+                            automatically.</p>
+                    </div>
+                    <div><span class="n">02</span>
+                        <h3>Campus Map</h3>
+                        <p>Find groceries, coffee and study spots near you, see how far they are, and save your dorm and
+                            class buildings.</p>
+                    </div>
+                    <div><span class="n">03</span>
+                        <h3>Habits and Community</h3>
+                        <p>Space out your reviews, track weekly habits, and find campus events and communities that fit
+                            you.</p>
+                    </div>
+                </div>
+            </section>
+            <div class="adv rv">
+                <div class="cn" style="flex-wrap:wrap;gap:16px">
+                    <div>
+                        <h2>Advice from <em>first and second years</em></h2>
+                        <p class="muted">Tips from students a year or two ahead of you.</p>
+                    </div>
+                    <div class="seg" id="afs"></div>
+                </div>
+                <div class="rail" id="rail"></div>
+                <div class="ar"><button onclick="rail(-1)" aria-label="Previous">‹</button><button onclick="rail(1)"
+                        aria-label="Next">›</button></div>
+            </div>
+        </section>
+
+        <section class="page" id="p-transition">
+            <span class="pill">Transition</span>
+            <h1>Settle <em>in</em></h1>
+            <p class="sub">Your calendar and meals, in one place.</p>
+            <div class="split">
+                <div class="card">
+                    <div class="cn">
+                        <h2 id="mt" style="margin:0"></h2>
+                        <div class="row" style="margin:0"><button class="btn" onclick="openEv(null,sel)">Add
+                                event</button><button class="btn g" onclick="mon(-1)"
+                                aria-label="Previous month">‹</button><button class="btn g"
+                                onclick="mon(0)">Today</button><button class="btn g" onclick="mon(1)"
+                                aria-label="Next month">›</button></div>
+                    </div>
+                    <div class="cal" id="cal" style="margin-top:20px"></div>
+                    <p class="muted" style="margin-top:16px">Click a day to add an event. Drag an event onto another day
+                        to move it.</p>
+                </div>
+                <div class="side"><label class="drop" id="dz"><input type="file" accept="image/*" hidden
+                            onchange="importTT(this.files[0])"><b>Drop your timetable here</b><span class="muted">or
+                            click to upload. We’ll add your classes and reminders.</span><span class="muted"
+                            id="imsg"></span></label>
+                    <div class="card">
+                        <h3 id="dh"></h3>
+                        <ul id="dl"></ul>
+                        <h3 style="margin-top:18px">Coming up</h3>
+                        <ul id="up"></ul>
+                    </div>
+                </div>
+            </div>
+            <div class="split" style="margin-top:32px">
+                <div class="card">
+                    <h2>Meals</h2>
+                    <p class="muted">Tell us what you have and how much time you’ve got.</p>
+                    <div class="seg" id="seg" style="margin-top:12px"></div>
+                    <div class="row"><input id="mi" placeholder="Ingredients you have left"
+                            style="flex:1;min-width:220px"><input id="mc" placeholder="Cuisine (optional)"></div>
+                    <details>
+                        <summary class="muted" style="cursor:pointer">Preferences</summary>
+                        <div class="row"><select id="mdi">
+                                <option value="">Any diet</option>
+                                <option>Vegetarian</option>
+                                <option>Vegan</option>
+                                <option>Halal</option>
+                                <option>Gluten-free</option>
+                                <option>Dairy-free</option>
+                                <option>Nut-free</option>
+                            </select><select id="mbd">
+                                <option value="">Any budget</option>
+                                <option>Under $5</option>
+                                <option>Under $10</option>
+                                <option>Under $15</option>
+                            </select><select id="mtm">
+                                <option value="">Any time</option>
+                                <option>15 min</option>
+                                <option>30 min</option>
+                                <option>1 hour</option>
+                            </select><select id="mkt">
+                                <option value="">Any kitchen</option>
+                                <option>Microwave only</option>
+                                <option>Stove and oven</option>
+                                <option>No kitchen</option>
+                            </select></div>
+                    </details>
+                    <div class="row"><button class="btn" onclick="meal()">Get ideas</button></div>
+                    <div class="res" id="mr" hidden></div>
+                </div>
+                <div class="side">
+                    <div class="card b">
+                        <h3>Grocery list</h3>
+                        <div class="row"><input id="gi" placeholder="Add an item" style="flex:1;min-width:0"><button
+                                class="btn" onclick="addG()">Add</button></div>
+                        <ul id="gl"></ul>
+                    </div>
+                    <div class="links-r"><a class="xl" href="https://food-guide.canada.ca" target="_blank"
+                            rel="noopener">Canada’s Food Guide</a><a class="xl" href="https://www.budgetbytes.com"
+                            target="_blank" rel="noopener">Budget Bytes</a><a class="xl" href="https://www.ubereats.com"
+                            target="_blank" rel="noopener">Order on Uber Eats</a><a class="xl"
+                            href="https://www.doordash.com" target="_blank" rel="noopener">Order on DoorDash</a><a
+                            class="xl" href="https://www.skipthedishes.com" target="_blank" rel="noopener">Order on
+                            SkipTheDishes</a></div>
+                </div>
+            </div>
+        </section>
+
+        <section class="page" id="p-map"><span class="pill">Map</span>
+            <h1>Campus <em>map</em></h1>
+            <p class="sub">Find what’s nearby, check how far places are from you, and keep your key spots one tap away.
+            </p>
+            <div class="mapgrid">
+                <aside class="card mside">
+                    <div class="row" style="margin-top:0"><input id="mq" placeholder="Try “grocery store” or an address"
+                            style="flex:1;min-width:0" onkeydown="if(event.key==='Enter')mapSearch()"><button
+                            class="btn" onclick="mapSearch()">Search</button></div>
+                    <div class="row" id="mchips"></div>
+                    <div class="row"><button class="btn g" onclick="locate()">Use my location</button></div>
+                    <p class="muted" id="mmsg"></p>
+                    <div id="minfo"></div>
+                    <h3 style="margin-top:24px">My places</h3>
+                    <div class="row"><input id="pnm" placeholder="Name (e.g. My dorm)"
+                            style="flex:1;min-width:0"><select id="pcat">
+                            <option>Home</option>
+                            <option>Dorm</option>
+                            <option>Class building</option>
+                            <option>Store</option>
+                            <option>Study spot</option>
+                            <option>Other</option>
+                        </select></div>
+                    <div class="row"><input id="pad" placeholder="Address or building"
+                            style="flex:1;min-width:0"><button class="btn" onclick="addPl()">Save</button></div>
+                    <ul id="pls"></ul>
+                </aside>
+                <div class="mapwrap">
+                    <div id="map" role="application" aria-label="Map"></div>
+                </div>
+            </div>
+            <div class="card y" style="margin-top:32px">
+                <div class="grid g2" style="align-items:center">
+                    <div>
+                        <h2>Between classes</h2>
+                        <p class="muted">Pick a class and the walk time. We’ll add a “Leave now” reminder to your
+                            calendar.</p>
+                    </div>
+                    <div>
+                        <div class="row" style="margin-top:0"><select id="gcl" style="flex:1"></select></div>
+                        <div class="row"><select id="gfr" onchange="rLink()"></select><select id="gto"
+                                onchange="rLink()"></select></div>
+                        <div class="row"><label class="muted" for="gwk">Walk (min)</label><input type="number" id="gwk"
+                                value="10" min="1" max="90" style="width:80px"><button class="btn s" onclick="gap()">Add
+                                reminder</button><a class="xl" id="grt" href="#" target="_blank" rel="noopener">Open
+                                route</a></div>
+                        <p class="muted" id="gmsg"></p>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <section class="page" id="p-self">
+            <span class="pill y">Self reliance</span>
+            <h1>Build your <em>habits</em></h1>
+            <p class="sub">Small routines that carry you through term.</p>
+            <div class="methods">
+                <div class="mh">
+                    <h2>Top 3 <em>study methods</em></h2>
+                    <p class="muted">Backed by research on how students learn. Start a guided session: a timer,
+                        step-by-step prompts and a summary at the end.</p>
+                </div>
+                <div class="mlist">
+                    <div class="mrow">
+                        <div class="mt">
+                            <h3>Active recall</h3>
+                            <p class="muted">Test yourself instead of rereading.</p>
+                        </div>
+                        <ul class="mstep">
+                            <li>Close your notes and write down everything you remember.</li>
+                            <li>Check what you missed and mark the gaps.</li>
+                            <li>Turn headings into questions and quiz yourself.</li>
+                        </ul>
+                        <div class="mact"><button class="btn" onclick="openSess(0)">Start session</button></div>
+                    </div>
+                    <div class="mrow">
+                        <div class="mt">
+                            <h3>Spaced repetition</h3>
+                            <p class="muted">Review in short sessions spread over days.</p>
+                        </div>
+                        <ul class="mstep">
+                            <li>Review within 24 hours of the lecture.</li>
+                            <li>Review again 14, 7, 3 and 1 days before the exam.</li>
+                            <li>Keep each session short, around 20 to 30 minutes.</li>
+                        </ul>
+                        <div class="mact"><button class="btn" onclick="openSess(1)">Start session</button><button
+                                class="btn g"
+                                onclick="document.querySelector('#rt').scrollIntoView({behavior:'smooth',block:'center'})">Open
+                                scheduler</button></div>
+                    </div>
+                    <div class="mrow">
+                        <div class="mt">
+                            <h3>Teach it back</h3>
+                            <p class="muted">Explain a concept in plain words, as if teaching a friend.</p>
+                        </div>
+                        <ul class="mstep">
+                            <li>Pick one concept and explain it out loud without notes.</li>
+                            <li>Notice where you stumble or fall back on jargon.</li>
+                            <li>Go back to the material, then explain it again, simpler.</li>
+                        </ul>
+                        <div class="mact"><button class="btn" onclick="openSess(2)">Start session</button></div>
+                    </div>
+                </div>
+            </div>
+            <div class="card" style="margin-bottom:56px">
+                <div class="cn" style="flex-wrap:wrap;gap:8px">
+                    <h2 style="margin:0">Study stats</h2><span class="muted" id="snote"></span>
+                </div>
+                <div class="kpis" id="kpis"></div>
+                <div class="charts">
+                    <div class="chart">
+                        <h3>Growth</h3>
+                        <p class="muted">Focus time per week, last 8 weeks</p>
+                        <div id="grow"></div>
+                    </div>
+                    <div class="chart">
+                        <h3>Skill profile</h3>
+                        <p class="muted">How your study habits balance out</p>
+                        <div id="radar"></div>
+                    </div>
+                    <div class="chart">
+                        <h3>This week</h3>
+                        <p class="muted">Focus time by day</p>
+                        <div class="wkb" id="wkb"></div>
+                    </div>
+                </div>
+                <ul id="srec" style="margin-top:24px"></ul>
+            </div>
+            <div class="grid g2">
+                <div class="card b">
+                    <h2>Review scheduler</h2>
+                    <p class="muted">Reviews at 14, 7, 3 and 1 days before an exam.</p>
+                    <div class="row"><input id="rt" placeholder="Topic or course"><input type="date" id="rd"><button
+                            class="btn" onclick="addExam()">Schedule</button></div>
+                    <ul id="rev"></ul>
+                    <p class="muted" id="revE">Nothing scheduled yet.</p>
+                </div>
+                <div class="card y">
+                    <h2>Pre-reading checklist</h2>
+                    <p class="muted">Tick off readings before lecture.</p>
+                    <div class="row"><input id="cc" placeholder="Class" style="width:120px"><input id="ci"
+                            placeholder="Reading" style="flex:1"><button class="btn s" onclick="addCk()">Add</button>
+                    </div>
+                    <div id="ck"></div>
+                </div>
+            </div>
+            <div class="card" style="margin-top:32px">
+                <h2>Weekly habit tracker</h2>
+                <p class="muted">Add a habit and tick the days you do it.</p>
+                <div class="row"><input id="hn" placeholder="e.g. Review notes, Sleep by 11" style="flex:1"><button
+                        class="btn" onclick="addHab()">Add habit</button></div>
+                <div style="overflow-x:auto">
+                    <table class="ht" id="ht"></table>
+                </div>
+            </div>
+        </section>
+
+        <section class="page" id="p-net"><span class="pill">Networking</span>
+            <h1>Networking</h1>
+            <p class="sub">Campus clubs, events and communities.</p>
+            <div class="card b">
+                <h2>Connect your inbox</h2>
+                <p class="muted">Link Gmail or Instagram and upcoming student events land in the table below.</p>
+                <div class="row"><button class="btn" id="bg" onclick="conn('Gmail')">Connect Gmail</button><button
+                        class="btn s" id="bi" onclick="conn('Instagram')">Connect Instagram</button></div>
+                <p class="muted" id="cmsg"></p>
+            </div>
+            <div class="card" style="margin-top:32px">
+                <div class="cn" style="flex-wrap:wrap">
+                    <h2 style="margin:0">Upcoming events</h2>
+                    <div class="row" style="margin:0"><input id="fs" placeholder="Search events" oninput="rEv()"><select
+                            id="ft" onchange="rEv()"></select></div>
+                </div>
+                <div style="overflow-x:auto;margin-top:20px">
+                    <table class="ht et" id="evt"></table>
+                </div>
+                <h3 style="margin-top:28px">Add an event</h3>
+                <div class="row"><input id="nt" placeholder="Event title" style="flex:1;min-width:160px"><input
+                        type="date" id="nd"><input type="time" id="nm"><input id="np" placeholder="Place"><select
+                        id="nh"></select><input id="nc" placeholder="Community"><button class="btn"
+                        onclick="addNet()">Add</button></div>
+                <div class="row"><input id="pt" placeholder="Paste a newsletter or post and let AI pull out the events"
+                        style="flex:1;min-width:220px"><button class="btn s" onclick="readNews()">Read with AI</button>
+                </div>
+                <p class="muted" id="nmsg"></p>
+            </div>
+            <div class="grid g2" style="margin-top:32px">
+                <div class="card y">
+                    <h2>Find your crowd</h2>
+                    <p class="muted">Pick what you’re into and get ideas for where to start.</p>
+                    <div class="row" id="ints"></div>
+                    <ul id="cr"></ul><button class="btn s" onclick="ice()">Give me an icebreaker</button>
+                    <p class="res" id="ib" hidden></p>
+                </div>
+                <div class="card">
+                    <h2>Start a community</h2>
+                    <p class="muted">Gather people around something you love.</p>
+                    <div class="row"><input id="kn" placeholder="Community name" style="flex:1"><select
+                            id="kt"></select></div>
+                    <div class="row"><input id="kb" placeholder="What’s it about?" style="flex:1"><button class="btn"
+                            onclick="addCom()">Create</button></div>
+                    <ul id="kl"></ul>
+                </div>
+            </div>
+        </section>
+
+        <section class="page" id="p-profile">
+            <span class="pill y">Profile</span>
+            <h1>Your <em>profile</em></h1>
+            <p class="sub" id="pn"></p>
+            <div class="card" style="margin-bottom:32px">
+                <div class="cn">
+                    <h2 style="margin:0">Student info</h2><button class="btn s" id="pe" onclick="pedit()">Edit</button>
+                </div>
+                <div id="pinfo" style="margin-top:20px"></div>
+            </div>
+            <div class="card" style="margin-bottom:32px">
+                <div class="cn" style="flex-wrap:wrap;gap:8px">
+                    <h2 style="margin:0">Study streak</h2><span class="muted" id="stnote"></span>
+                </div>
+                <div class="kpis" id="stk"></div>
+                <div class="heat" id="heat"></div>
+            </div>
+            <div class="card">
+                <h2>Profile picture</h2>
+                <div class="row" id="sws"></div>
+                <div class="row"><label class="btn s" style="cursor:pointer">Upload photo<input type="file"
+                            accept="image/*" hidden onchange="photo(this.files[0])"></label><button class="btn g"
+                        onclick="setAv(null)">Use default</button></div>
+            </div>
+            <div class="card b" style="margin-top:32px">
+                <h2>My shortcuts</h2>
+                <div class="row" id="links"></div>
+                <div class="row"><input id="ln" placeholder="Name"><input id="lu" placeholder="https://"
+                        style="flex:1"><button class="btn" onclick="addLink()">Add</button></div>
+            </div>
+            <div class="row" style="margin-top:24px"><button class="btn g" onclick="logout()">Log out</button></div>
+        </section>
     </main>
+    <footer class="foot">
+        <div class="fcp">© 2026 AZCEND. Built for students.</div>
+    </footer>
 
-    <!-- Collapsible Right Side Drawer -->
-    <aside id="rightSidebar" class="sidebar">
-        <div class="sidebar-content">
-            <h3>Menu</h3>
+
+    <div class="ov" id="ov" onclick="if(event.target===this)shut()">
+        <div class="card" role="dialog" aria-modal="true">
+            <h2 id="ot"></h2>
+            <p class="muted" id="os"></p>
+            <div class="row"><input id="an" placeholder="Name"><input id="ae" type="email"
+                    placeholder="student@university.edu"><input id="ap" type="password" placeholder="Password"><button
+                    class="btn" id="ob" onclick="auth()"></button><button class="btn g" id="osw"
+                    onclick="mode(m==='up'?'in':'up')"></button><button class="btn g" onclick="shut()">Not now</button>
+            </div>
         </div>
-    </aside>
+    </div>
 
-    <!-- Background Overlay for Drawer -->
-    <div id="overlay" class="overlay"></div>
-
+    <div class="ov" id="wov" onclick="if(event.target===this)this.classList.remove('on')">
+        <div class="card ecard" role="dialog" aria-modal="true" aria-label="Welcome"><span class="lab"
+                style="color:var(--rose)">Free plan</span>
+            <h2
+                style="font-family:'Cormorant Garamond',Georgia,serif;font-size:2rem;font-weight:400;margin-bottom:10px">
+                Welcome to AZCEND</h2>
+            <p class="muted" id="wtx"></p>
+            <div class="erow" style="justify-content:flex-end;margin-bottom:0"><button class="btn g"
+                    onclick="$('#wov').classList.remove('on')">Continue free</button><button class="btn"
+                    onclick="$('#wov').classList.remove('on');openPlans()">View plans</button></div>
+        </div>
+    </div>
+    <div class="ov" id="pov" onclick="if(event.target===this)closePlans()">
+        <div class="card pcard" role="dialog" aria-modal="true" aria-label="Plans">
+            <div class="cn">
+                <h2 style="margin:0">Choose your plan</h2><button class="chip" onclick="closePlans()"
+                    aria-label="Close">×</button>
+            </div>
+            <p class="muted" id="pmsg" style="margin-top:8px"></p>
+            <div class="seg" id="pbill" style="margin:18px 0"></div>
+            <div class="plans">
+                <div class="plan">
+                    <h3>Free</h3>
+                    <div class="price">$0</div>
+                    <ul class="pl2">
+                        <li>5 tries of premium features</li>
+                        <li>Calendar, map and checklists</li>
+                        <li>Habit tracker and study stats</li>
+                    </ul><button class="btn g" onclick="closePlans()">Keep free</button>
+                </div>
+                <div class="plan hi">
+                    <h3>Pro</h3>
+                    <div class="price" id="pprice"></div>
+                    <ul class="pl2">
+                        <li>Unlimited study sessions</li>
+                        <li>Unlimited AI timetable, meals and newsletter reading</li>
+                        <li>Everything in Free</li>
+                    </ul><button class="btn" onclick="upgrade()">Upgrade to Pro</button>
+                </div>
+            </div>
+            <p class="muted" id="pnote" style="margin-top:14px"></p>
+        </div>
+    </div>
+    <div class="ov" id="sov" onclick="if(event.target===this)this.classList.remove('on')">
+        <div class="card ecard" id="sst" role="dialog" aria-modal="true" aria-label="Start a study session">
+            <div class="cn"><span class="muted">Study session</span><button class="chip"
+                    onclick="$('#sov').classList.remove('on')" aria-label="Close">×</button></div>
+            <h2 id="sm" style="margin:12px 0 4px"></h2>
+            <p class="muted">Once you start, the rest of the site is locked. If you leave the page, the time you were
+                away plus 15 seconds is added to your focus time.</p>
+            <input id="stp" class="etitle" placeholder="What are you studying?" style="font-size:1.05rem"
+                onkeydown="if(event.key==='Enter')startSess()">
+            <div class="erow"><label class="muted" for="sfo">Focus</label><select id="sfo">
+                    <option value="1">1 min (try it)</option>
+                    <option value="10">10 min</option>
+                    <option value="15">15 min</option>
+                    <option value="20" selected>20 min</option>
+                    <option value="25">25 min</option>
+                    <option value="30">30 min</option>
+                    <option value="45">45 min</option>
+                </select><label class="muted" for="sre">Rest</label><select id="sre">
+                    <option value="1">1 min (try it)</option>
+                    <option value="3">3 min</option>
+                    <option value="5" selected>5 min</option>
+                    <option value="10">10 min</option>
+                </select></div>
+            <div class="erow"><label class="muted" for="sro">Rounds</label><select id="sro">
+                    <option>1</option>
+                    <option selected>2</option>
+                    <option>3</option>
+                    <option>4</option>
+                </select></div>
+            <div class="erow" style="justify-content:flex-end;margin-bottom:0"><button class="btn"
+                    onclick="startSess()">Start session</button></div>
+        </div>
+    </div>
+    <div class="focus" id="fov" hidden role="dialog" aria-modal="true" aria-label="Study session">
+        <div class="fin" id="fin"></div>
+    </div>
+    <div class="ov" id="eov" onclick="if(event.target===this)closeEv()">
+        <div class="card ecard" role="dialog" aria-modal="true" aria-label="Event">
+            <div class="cn"><span class="muted" id="ehd"></span><button class="chip" onclick="closeEv()"
+                    aria-label="Close">×</button></div>
+            <input id="etl" class="etitle" placeholder="Add title" onkeydown="if(event.key==='Enter')saveEv()">
+            <div class="seg" id="etp"></div>
+            <div class="erow"><input type="date" id="ed"><input type="time" id="et"><span class="muted">to</span><input
+                    type="time" id="ee"></div>
+            <div class="erow"><label class="muted"><input type="checkbox" id="eal" onchange="eAll()"> All
+                    day</label><select id="ere">
+                    <option value="0">Does not repeat</option>
+                    <option value="4">Weekly for 4 weeks</option>
+                    <option value="8">Weekly for 8 weeks</option>
+                    <option value="12">Weekly for 12 weeks</option>
+                    <option value="16">Weekly for 16 weeks</option>
+                </select></div>
+            <div class="erow"><input id="elc" placeholder="Add location" style="flex:1"></div>
+            <div class="erow"><select id="erm" onchange="rmT=true" aria-label="Reminder">
+                    <option value="">No reminder</option>
+                    <option value="0">At time of event</option>
+                    <option value="5">5 minutes before</option>
+                    <option value="15">15 minutes before</option>
+                    <option value="30">30 minutes before</option>
+                    <option value="60">1 hour before</option>
+                    <option value="1440">1 day before</option>
+                    <option value="2880">2 days before</option>
+                </select></div>
+            <div class="erow"><input id="enn" placeholder="Add description" style="flex:1"></div>
+            <div class="erow" style="justify-content:flex-end;margin-bottom:0"><button class="btn g" id="edel"
+                    onclick="delEv()">Delete</button><button class="btn" onclick="saveEv()">Save</button></div>
+        </div>
+    </div>
+    <button class="cbtn" onclick="chat()" aria-label="Open assistant"><svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M4 5h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9.5L5 20.5V17H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z" />
+        </svg></button>
+    <div class="cpan" id="cpan" hidden>
+        <div class="chd">
+            <div><b>AZCEND Assistant</b>
+                <div class="muted" style="font-size:.78rem">Ask how to use the site</div>
+            </div><button class="chip" onclick="chat()" aria-label="Close">×</button>
+        </div>
+        <div class="cms" id="cms"></div>
+        <div class="csg" id="csg"></div>
+        <div class="cin"><input id="cq" placeholder="Ask a question" onkeydown="if(event.key==='Enter')csend()"><button
+                class="btn" onclick="csend()">Send</button></div>
+    </div>
+    <div class="ov" id="rov" onclick="if(event.target===this)closeRes()">
+        <div class="card rcard" role="dialog" aria-modal="true">
+            <div class="cn">
+                <h2 id="rtt" style="margin:0"></h2><button class="chip" onclick="closeRes()"
+                    aria-label="Close">×</button>
+            </div>
+            <div id="rbd"></div>
+        </div>
+    </div>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
     <script src="../JS/script.js"></script>
 </body>
 
