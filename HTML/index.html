@@ -10,6 +10,9 @@
         rel="stylesheet">
     <link rel="stylesheet" href="../CSS/style.css">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+
+    <script src="https://cdn.jsdelivr.net/npm/marked/lib/marked.umd.js"></script>
+    <script src="https://jsdelivr.net"></script>
 </head>
 
 <body>
@@ -17,14 +20,28 @@
         <div class="nb">
             <div class="logo" onclick="go('home')"><svg viewBox="50 30 200 156" width="46" height="36" role="img"
                     aria-label="AZCEND logo">
-                    <path fill="#5681c4"
+                    <path fill="#4b3a6b"
                         d="M109 36L55 157L82 181L145 141L131 109L110 120L128 81L173 181L200 158L183 117L246 76L156 37L175 79L146 36Z" />
                 </svg>AZCEND</div>
-            <div class="tabs" id="tabs"></div><button class="planb" id="planb"
+            <div class="tabs" id="tabs"></div><button class="bell" id="bell" onclick="toggleBell()"
+                aria-label="Reminders"><svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M6 9a6 6 0 0 1 12 0c0 6 2 7 2 7H4s2-1 2-7z" />
+                    <path d="M10 20a2 2 0 0 0 4 0" />
+                </svg><span class="bc" id="bellc" hidden>0</span></button><button class="planb" id="planb"
                 onclick="openPlans()">Free</button><button class="av" id="av" onclick="avClick()"
                 aria-label="Profile"></button>
         </div>
     </nav>
+    <div class="bpan" id="bpan" hidden>
+        <div class="cn">
+            <h3 style="margin:0">Due soon</h3><button class="chip" onclick="toggleBell()" aria-label="Close">×</button>
+        </div>
+        <p class="muted" style="margin:6px 0 10px;font-size:.85rem">You’ll get an alert 5, 3 and 2 days before an
+            assignment or exam.</p>
+        <ul id="bl"></ul><button class="btn s" id="bnb" onclick="askNotify()" style="margin-top:12px">Turn on browser
+            alerts</button>
+    </div>
+    <div class="toasts" id="toasts" aria-live="polite"></div>
     <main>
 
         <section class="page on" id="p-home">
@@ -204,13 +221,13 @@
                                 class="btn" onclick="addG()">Add</button></div>
                         <ul id="gl"></ul>
                     </div>
-                    <div class="links-r"><a class="xl" href="https://food-guide.canada.ca" target="_blank"
-                            rel="noopener">Canada’s Food Guide</a><a class="xl" href="https://www.budgetbytes.com"
-                            target="_blank" rel="noopener">Budget Bytes</a><a class="xl" href="https://www.ubereats.com"
-                            target="_blank" rel="noopener">Order on Uber Eats</a><a class="xl"
-                            href="https://www.doordash.com" target="_blank" rel="noopener">Order on DoorDash</a><a
-                            class="xl" href="https://www.skipthedishes.com" target="_blank" rel="noopener">Order on
-                            SkipTheDishes</a></div>
+                    <div class="links-r"><span class="lab" style="margin-bottom:2px">Order, cook or save on
+                            food</span><a class="xl" href="https://www.doordash.com" target="_blank"
+                            rel="noopener">DoorDash</a><a class="xl" href="https://www.ubereats.com" target="_blank"
+                            rel="noopener">Uber Eats</a><a class="xl" href="https://www.hellofresh.ca" target="_blank"
+                            rel="noopener">HelloFresh</a><a class="xl" href="https://www.toogoodtogo.com"
+                            target="_blank" rel="noopener">Too Good To Go</a><a class="xl"
+                            href="https://www.freshprep.ca" target="_blank" rel="noopener">Fresh Prep</a></div>
                 </div>
             </div>
         </section>
@@ -221,14 +238,34 @@
             </p>
             <div class="mapgrid">
                 <aside class="card mside">
-                    <div class="row" style="margin-top:0"><input id="mq" placeholder="Try “grocery store” or an address"
-                            style="flex:1;min-width:0" onkeydown="if(event.key==='Enter')mapSearch()"><button
-                            class="btn" onclick="mapSearch()">Search</button></div>
+                    <div class="row" style="margin-top:0"><input id="mq"
+                            placeholder="Search a place, or try “grocery store”" style="flex:1;min-width:0"
+                            onkeydown="if(event.key==='Enter')mapSearch()"><button class="btn"
+                            onclick="mapSearch()">Search</button></div>
                     <div class="row" id="mchips"></div>
-                    <div class="row"><button class="btn g" onclick="locate()">Use my location</button></div>
+                    <div class="row"><button class="btn g" onclick="locate()">Use my location</button><button
+                            class="btn g" onclick="openPlanner()">Plan a route</button><button class="btn" id="gohome"
+                            hidden onclick="goHome()">Take me home</button></div>
                     <p class="muted" id="mmsg"></p>
+                    <ul id="sres"></ul>
                     <div id="minfo"></div>
+                    <div class="rpan" id="rpan" hidden>
+                        <div class="cn">
+                            <h3 style="margin:0">Directions</h3><button class="chip" onclick="closeRoute()"
+                                aria-label="Close">×</button>
+                        </div>
+                        <div class="rft"><label class="muted" for="rfrom">From</label><select id="rfrom"
+                                onchange="routeRun()"></select></div>
+                        <div class="rft"><label class="muted" for="rto">To</label><select id="rto"
+                                onchange="routeRun()"></select></div>
+                        <div class="row" style="margin:6px 0"><button class="chip" onclick="swapRoute()">Swap</button>
+                        </div>
+                        <ul id="rmodes"></ul>
+                        <ul id="rsteps"></ul>
+                    </div>
                     <h3 style="margin-top:24px">My places</h3>
+                    <p class="muted" style="font-size:.85rem;margin:4px 0 0">Tap a saved pin on the map for instant
+                        directions.</p>
                     <div class="row"><input id="pnm" placeholder="Name (e.g. My dorm)"
                             style="flex:1;min-width:0"><select id="pcat">
                             <option>Home</option>
@@ -243,6 +280,7 @@
                     <ul id="pls"></ul>
                 </aside>
                 <div class="mapwrap">
+                    <div class="seg mtools" id="mseg"></div>
                     <div id="map" role="application" aria-label="Map"></div>
                 </div>
             </div>
@@ -274,50 +312,9 @@
             <div class="methods">
                 <div class="mh">
                     <h2>Top 3 <em>study methods</em></h2>
-                    <p class="muted">Backed by research on how students learn. Start a guided session: a timer,
-                        step-by-step prompts and a summary at the end.</p>
+                    <p class="muted">Tap a method to see how it works, or create your own.</p>
                 </div>
-                <div class="mlist">
-                    <div class="mrow">
-                        <div class="mt">
-                            <h3>Active recall</h3>
-                            <p class="muted">Test yourself instead of rereading.</p>
-                        </div>
-                        <ul class="mstep">
-                            <li>Close your notes and write down everything you remember.</li>
-                            <li>Check what you missed and mark the gaps.</li>
-                            <li>Turn headings into questions and quiz yourself.</li>
-                        </ul>
-                        <div class="mact"><button class="btn" onclick="openSess(0)">Start session</button></div>
-                    </div>
-                    <div class="mrow">
-                        <div class="mt">
-                            <h3>Spaced repetition</h3>
-                            <p class="muted">Review in short sessions spread over days.</p>
-                        </div>
-                        <ul class="mstep">
-                            <li>Review within 24 hours of the lecture.</li>
-                            <li>Review again 14, 7, 3 and 1 days before the exam.</li>
-                            <li>Keep each session short, around 20 to 30 minutes.</li>
-                        </ul>
-                        <div class="mact"><button class="btn" onclick="openSess(1)">Start session</button><button
-                                class="btn g"
-                                onclick="document.querySelector('#rt').scrollIntoView({behavior:'smooth',block:'center'})">Open
-                                scheduler</button></div>
-                    </div>
-                    <div class="mrow">
-                        <div class="mt">
-                            <h3>Teach it back</h3>
-                            <p class="muted">Explain a concept in plain words, as if teaching a friend.</p>
-                        </div>
-                        <ul class="mstep">
-                            <li>Pick one concept and explain it out loud without notes.</li>
-                            <li>Notice where you stumble or fall back on jargon.</li>
-                            <li>Go back to the material, then explain it again, simpler.</li>
-                        </ul>
-                        <div class="mact"><button class="btn" onclick="openSess(2)">Start session</button></div>
-                    </div>
-                </div>
+                <div class="mlist" id="mlist"></div>
             </div>
             <div class="card" style="margin-bottom:56px">
                 <div class="cn" style="flex-wrap:wrap;gap:8px">
@@ -403,19 +400,51 @@
             </div>
             <div class="grid g2" style="margin-top:32px">
                 <div class="card y">
-                    <h2>Find your crowd</h2>
-                    <p class="muted">Pick what you’re into and get ideas for where to start.</p>
-                    <div class="row" id="ints"></div>
-                    <ul id="cr"></ul><button class="btn s" onclick="ice()">Give me an icebreaker</button>
-                    <p class="res" id="ib" hidden></p>
+                    <h2>Find your people</h2>
+                    <div class="seg" id="fseg" style="margin:8px 0 16px"></div>
+                    <div id="fp-club">
+                        <p class="muted">Pick what you’re into. We’ll show where to look on campus and put a first step
+                            on your calendar.</p>
+                        <div class="row" id="ints"></div>
+                        <ul id="cr"></ul>
+                        <div class="row"><input id="pgl" placeholder="Anything specific? (e.g. I’m shy and into anime)"
+                                style="flex:1;min-width:200px"><button class="btn" onclick="planAI()">Get my
+                                plan</button></div>
+                        <p class="res" id="pla" hidden></p><button class="btn s" onclick="ice()">Give me an
+                            icebreaker</button>
+                        <p class="res" id="ib" hidden></p>
+                    </div>
+                    <div id="fp-help" hidden>
+                        <p class="muted">Ask for help with a course or offer it. Posts stay on this device until the
+                            shared board is connected.</p>
+                        <div class="row"><select id="hk">
+                                <option>I need help</option>
+                                <option>I can help</option>
+                            </select><input id="hc" placeholder="Course (e.g. MATH 101)" style="flex:1;min-width:120px">
+                        </div>
+                        <div class="row"><input id="htp" placeholder="What topic or kind of help?"
+                                style="flex:1;min-width:0"></div>
+                        <div class="row"><select id="hf">
+                                <option>Study partner</option>
+                                <option>One-on-one help</option>
+                                <option>Notes swap</option>
+                                <option>Group study</option>
+                            </select><button class="btn" onclick="addHelp()">Post</button></div>
+                        <ul id="hl"></ul>
+                    </div>
                 </div>
                 <div class="card">
                     <h2>Start a community</h2>
-                    <p class="muted">Gather people around something you love.</p>
-                    <div class="row"><input id="kn" placeholder="Community name" style="flex:1"><select
+                    <p class="muted">Gather people around something you love, then send a ready-made invitation.</p>
+                    <div class="row"><input id="kn" placeholder="Community name" style="flex:1;min-width:0"><select
                             id="kt"></select></div>
-                    <div class="row"><input id="kb" placeholder="What’s it about?" style="flex:1"><button class="btn"
-                            onclick="addCom()">Create</button></div>
+                    <div class="row"><input id="kb" placeholder="What’s it about?" style="flex:1;min-width:0"></div>
+                    <div class="row"><input id="kw" placeholder="When and where (e.g. Thursdays 6pm, Student Union)"
+                            style="flex:1;min-width:0"></div>
+                    <div class="row"><input id="ks" placeholder="Instagram or other social link"
+                            style="flex:1;min-width:0"></div>
+                    <div class="row"><input id="kj" placeholder="Join link (Discord, WhatsApp, group chat)"
+                            style="flex:1;min-width:0"><button class="btn" onclick="addCom()">Create</button></div>
                     <ul id="kl"></ul>
                 </div>
             </div>
@@ -425,25 +454,52 @@
             <span class="pill y">Profile</span>
             <h1>Your <em>profile</em></h1>
             <p class="sub" id="pn"></p>
+            <div class="card pfc" style="margin-bottom:32px">
+                <div class="avwrap">
+                    <div class="avbig" id="avbig"></div><button class="avedit" onclick="togglePick()"
+                        aria-label="Change picture"><svg viewBox="0 0 24 24" aria-hidden="true">
+                            <path d="M4 20h4L19 9l-4-4L4 16z" />
+                            <path d="M13 7l4 4" />
+                        </svg></button>
+                </div><button class="plink" onclick="togglePick()">Change picture ↗</button>
+                <div id="pick" hidden>
+                    <h3>Pick a look</h3>
+                    <div class="avgrid" id="avgrid"></div>
+                    <h3 style="margin-top:22px">Initials</h3>
+                    <div class="row" id="sws"></div>
+                    <div class="row"><label class="btn s" style="cursor:pointer">Upload your own<input type="file"
+                                accept="image/*" hidden onchange="photo(this.files[0])"></label><button class="btn g"
+                            onclick="setAv(null)">Use default</button></div>
+                </div>
+                <div class="field"><label class="muted" for="dn">Display name</label>
+                    <div class="fld"><input id="dn" oninput="setName(this.value)" maxlength="30"></div>
+                    <p class="muted" style="font-size:.8rem;margin-top:8px">Changes save automatically.</p>
+                </div>
+            </div>
+            <div class="card streakc" style="margin-bottom:32px"><svg class="flame off" id="flame" viewBox="0 0 64 80"
+                    aria-hidden="true">
+                    <defs>
+                        <linearGradient id="fg" x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="0" stop-color="#b79be0" />
+                            <stop offset="1" stop-color="#5a4580" />
+                        </linearGradient>
+                    </defs>
+                    <path
+                        d="M34 2c2 14-9 20-15 32-5 10-3 22 4 29 5 5 12 7 18 5 9-3 15-11 14-22-1-8-6-12-9-19-1 5-3 8-6 10 2-9 0-24-6-35z"
+                        fill="url(#fg)" />
+                    <path d="M33 42c-6 7-9 12-5 19 3 5 9 6 13 2 4-4 3-10-2-14-1 2-2 3-3 4 1-4 0-8-3-11z" fill="#efe6fb"
+                        opacity=".95" />
+                </svg>
+                <div>
+                    <div class="sn" id="sn">0</div>
+                    <div class="muted">day streak</div>
+                </div>
+            </div>
             <div class="card" style="margin-bottom:32px">
                 <div class="cn">
                     <h2 style="margin:0">Student info</h2><button class="btn s" id="pe" onclick="pedit()">Edit</button>
                 </div>
                 <div id="pinfo" style="margin-top:20px"></div>
-            </div>
-            <div class="card" style="margin-bottom:32px">
-                <div class="cn" style="flex-wrap:wrap;gap:8px">
-                    <h2 style="margin:0">Study streak</h2><span class="muted" id="stnote"></span>
-                </div>
-                <div class="kpis" id="stk"></div>
-                <div class="heat" id="heat"></div>
-            </div>
-            <div class="card">
-                <h2>Profile picture</h2>
-                <div class="row" id="sws"></div>
-                <div class="row"><label class="btn s" style="cursor:pointer">Upload photo<input type="file"
-                            accept="image/*" hidden onchange="photo(this.files[0])"></label><button class="btn g"
-                        onclick="setAv(null)">Use default</button></div>
             </div>
             <div class="card b" style="margin-top:32px">
                 <h2>My shortcuts</h2>
