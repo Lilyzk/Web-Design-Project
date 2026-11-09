@@ -7,17 +7,22 @@
    WARNING: keys in front-end code are visible to anyone who opens the
    site. Move the AI call (and ideally map calls) to a small backend
    before launch.
+   NOTE: the Groq and MapTiler keys that were in the previous version were
+   posted publicly. Revoke them and create new ones, then paste the new
+   ones below (or better, keep them on a server).
    --------------------------------------------------------------------- */
 const CONFIG = {
-  MAPTILER_KEY: '', // https://cloud.maptiler.com/account/keys/
-  AI_KEY: '', // https://console.groq.com/
-  AI_MODEL: 'openai/gpt-oss-120b', // Groq model, see https://docs.groq.com/models
+  MAPTILER_KEY: 'O23PDLswcoaK3ruYRya4',   // https://cloud.maptiler.com/account/keys/
+  AI_KEY: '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', // https://console.groq.com/
+  AI_MODEL: 'openai/gpt-oss-120b',     // text model (meals, chat, invites...)
+  // Check https://console.groq.com/docs/vision
+  VISION_MODEL: 'meta-llama/llama-4-scout-17b-16e-instruct',
   // Free public OSRM servers: light, non-commercial use only (1 req/sec).
   ROUTE_BASE: 'https://routing.openstreetmap.de',
-  VIDEO_URL: '',                     // YouTube link or .mp4
+  VIDEO_URL: '../assets/Tutorial Web Nav.mp4',
   PRICE_MONTHLY: '$25.99',
   PRICE_YEARLY: '$250',
-  CHECKOUT_URL: ''                   // Stripe etc.
+  CHECKOUT_URL: ''                   // Stripe Payment Link etc.
 };
 
 const hasKey = k => !!k && !k.startsWith('YOUR_') && !k.startsWith('I WILL');
@@ -55,18 +60,34 @@ function seg(sel, items, active, fn) {
 
 const unfence = t => t.replace(/```json|```/g, '').trim();
 
+/* [FIX 2] Remove emojis and turn keycap emojis (1 + FE0F + 20E3) into "1." */
+function stripEmoji(t) {
+  return String(t)
+    .replace(/(\d)\uFE0F?\u20E3/g, '$1.')                       // keycap digits -> "1."
+    .replace(/[\p{Extended_Pictographic}\p{Emoji_Presentation}\uFE0F\u200D\u20E3]/gu, '')
+    .replace(/[ \t]{2,}/g, ' ')                                 // collapse doubled spaces left behind
+    .replace(/^[ \t]+$/gm, '');                                 // blank lines that only had emoji
+}
+
 /* AI helper: every AI feature goes through here.
-   callAI('prompt') or callAI(null, { system, history }) */
-async function callAI(prompt, { system, history = [] } = {}) {
+   callAI('prompt') or callAI(null, { system, history })
+   [FIX 1] options: model (override), image (data URL), temperature */
+async function callAI(prompt, { system, history = [], model, image, temperature = 0.7 } = {}) {
+  // With an image, the user message becomes a list of text + image parts.
+  const userMsg = prompt
+    ? [{ role: 'user', content: image
+        ? [{ type: 'text', text: prompt }, { type: 'image_url', image_url: { url: image } }]
+        : prompt }]
+    : [];
   const messages = [
     ...(system ? [{ role: 'system', content: system }] : []),
     ...history,
-    ...(prompt ? [{ role: 'user', content: prompt }] : [])
+    ...userMsg
   ];
   const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${CONFIG.AI_KEY}` },
-    body: JSON.stringify({ model: CONFIG.AI_MODEL, messages, temperature: 0.7 })
+    body: JSON.stringify({ model: model || CONFIG.AI_MODEL, messages, temperature })
   });
   const data = await res.json();
   if (!res.ok) throw new Error(data.error?.message || `Groq API error: ${res.status}`);
@@ -86,7 +107,7 @@ const NE = [];   // networking events
 const COM = [];  // communities
 const CH = [];   // chat messages
 let SS = [];     // study sessions
-let uid = 0, nid = 0;
+let uid = 0, nid = 0;   // uid = calendar event id counter (NOT the Firebase uid)
 let user = null;
 let authMode = 'up';
 let profEditing = false;
@@ -96,13 +117,25 @@ let APP_READY = false;
    4. NAVIGATION
    --------------------------------------------------------------------- */
 const TABS = [['home', 'Home'], ['transition', 'Transition'], ['self', 'Self reliance'], ['net', 'Networking'], ['map', 'Map']];
-$('#tabs').innerHTML = TABS.map(([id, label]) => `<button data-t="${id}" onclick="go('${id}')">${label}</button>`).join('');
+
+function renderTabs() {
+  const n = unreadItems().length;
+  const cur = document.body.dataset.page;
+  const tabs = TABS.concat(n ? [['notifications', 'Notifications']] : []);
+  $('#tabs').innerHTML = tabs.map(([id, label]) =>
+    `<button data-t="${id}" class="${id === cur ? 'on' : ''}" onclick="go('${id}')">${label}${id === 'notifications' ? ` <span class="tbadge">${n}</span>` : ''}</button>`
+  ).join('');
+}
 
 function go(id) {
+  const prev = document.body.dataset.page;
+  // [FIX 3] Leaving the Notifications page counts as "viewed": mark them read.
+  if (prev === 'notifications' && id !== 'notifications') markAllRead();
   document.body.dataset.page = id;
   if (id === 'map') { rGap(); initMap(); }
   $$('.page').forEach(p => p.classList.toggle('on', p.id === 'p-' + id));
-  $$('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.t === id));
+  renderTabs();
+  if (id === 'notifications') renderNotif();
   scrollTo({ top: 0, behavior: 'smooth' });
 }
 
@@ -279,29 +312,149 @@ function dp(ev, d) {
   if (e) { e.date = d; sel = d; renderCal(); }
 }
 
-/* Timetable import.
-   NOTE: the uploaded file is not actually sent to the AI (the model used is
-   text-only). To make this work, switch to a vision model and send the image. */
+/* ---------------------------------------------------------------------
+   [FIX 1] TIMETABLE IMPORT
+   What was wrong before:
+   - The image was never sent to the AI (and the model was text-only), so
+     it replied with guesses in an unexpected shape.
+   - The code trusted that reply blindly, so c.title / c.day were undefined:
+     "undefined" events, and an invalid day gave an invalid start date.
+   What happens now:
+   - The photo is resized and sent to a vision model.
+   - The reply is parsed defensively; every class is validated.
+   - Only Monday to Friday are accepted (weekends are dropped).
+   - Times are normalised to 24-hour HH:MM, and an end time is read too.
+   --------------------------------------------------------------------- */
+const TT_PROMPT = `You are reading a photo or screenshot of a weekly university class timetable.
+Return ONLY a JSON array, no other text and no markdown. Each item must look like:
+{"title":"BIO 101","days":["Mon","Wed"],"start":"09:30","end":"10:20","location":"Room 204"}
+Rules:
+- "title" is the course code or class name exactly as printed. Never invent classes.
+- "days" uses only Mon, Tue, Wed, Thu, Fri. Classes are weekdays only. Ignore Saturday and Sunday.
+- If the same class appears on several days at the same time, list all those days in one item.
+- If it appears at different times on different days, return a separate item for each time.
+- "start" and "end" are 24-hour HH:MM (for example 1:30 PM becomes 13:30). Read the time from the row/column label of the cell, not from guesses.
+- "location" is optional; use an empty string if none is printed.
+- If you cannot read any classes, return [].`;
+
+/* Resize the photo (keeps text readable, keeps the request small). */
+function fileToDataURL(file, maxDim = 1800) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      const s = Math.min(1, maxDim / Math.max(img.width, img.height));
+      const cv = document.createElement('canvas');
+      cv.width = Math.round(img.width * s);
+      cv.height = Math.round(img.height * s);
+      const g = cv.getContext('2d');
+      g.fillStyle = '#fff';                       // avoid black backgrounds on transparent PNGs
+      g.fillRect(0, 0, cv.width, cv.height);
+      g.drawImage(img, 0, 0, cv.width, cv.height);
+      URL.revokeObjectURL(url);
+      resolve(cv.toDataURL('image/jpeg', 0.9));
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('Unsupported image')); };
+    img.src = url;
+  });
+}
+
+/* Day name -> JS day number (Sun = 0). Weekends are deliberately absent. */
+const WEEKDAY_NUM = { mon: 1, tue: 2, wed: 3, thu: 4, fri: 5 };
+const WEEKDAY_LABEL = { 1: 'Mon', 2: 'Tue', 3: 'Wed', 4: 'Thu', 5: 'Fri' };
+
+/* Accepts ["Mon","Wed"], "Mon, Wed", "Monday", or letter codes like "MWF"/"TR". */
+function normDays(v) {
+  const tokens = Array.isArray(v) ? v : String(v == null ? '' : v).split(/[\s,\/&]+/);
+  const out = new Set();
+  tokens.forEach(t => {
+    t = String(t).trim();
+    if (!t) return;
+    const key = t.slice(0, 3).toLowerCase();
+    if (WEEKDAY_NUM[key]) { out.add(WEEKDAY_NUM[key]); return; }
+    if (/^[MTWRF]+$/i.test(t)) {                    // letter codes: R = Thursday
+      t.toUpperCase().split('').forEach(c => out.add({ M: 1, T: 2, W: 3, R: 4, F: 5 }[c]));
+    }
+  });
+  return [...out].sort();
+}
+
+/* "9:30", "9:30 AM", "1 pm", "13:30" -> "HH:MM", or '' if unreadable. */
+function normTime(v) {
+  const m = String(v == null ? '' : v).trim().match(/^(\d{1,2})(?::(\d{2}))?\s*([ap])?\.?(?:m\.?)?$/i);
+  if (!m) return '';
+  let h = +m[1];
+  const min = m[2] ? +m[2] : 0, ap = (m[3] || '').toLowerCase();
+  if (ap === 'p' && h < 12) h += 12;
+  if (ap === 'a' && h === 12) h = 0;
+  // No AM/PM given: classes don't start at 1 to 6 in the morning, so assume PM.
+  if (!ap && h >= 1 && h <= 6) h += 12;
+  if (h > 23 || min > 59) return '';
+  return pad(h) + ':' + pad(min);
+}
+
+/* Pull the JSON array out of the reply and validate every item. */
+function parseTimetable(raw) {
+  let text = unfence(String(raw));
+  const a = text.indexOf('['), b = text.lastIndexOf(']');
+  if (a === -1 || b === -1) {                       // some models wrap it as {"classes":[...]}
+    const o = JSON.parse(text);
+    text = JSON.stringify(Array.isArray(o) ? o : (o.classes || o.timetable || []));
+  } else {
+    text = text.slice(a, b + 1);
+  }
+  const arr = JSON.parse(text);
+  if (!Array.isArray(arr)) return [];
+
+  const seen = new Set(), out = [];
+  arr.forEach(c => {
+    if (!c || typeof c !== 'object') return;
+    const title = String(c.title || c.name || c.course || '').trim();
+    const days = normDays(c.days != null ? c.days : c.day);
+    const start = normTime(c.start || c.time);
+    const end = normTime(c.end);
+    if (!title || title.toLowerCase() === 'undefined' || !days.length || !start) return;  // skip bad rows
+    const k = title + '|' + days.join('') + '|' + start;
+    if (seen.has(k)) return;
+    seen.add(k);
+    out.push({ title, days, start, end: end > start ? end : '', loc: String(c.location || c.room || '').trim() });
+  });
+  return out;
+}
+
 async function importTT(f) {
   const msg = $('#imsg');
   if (!f) return;
+  if (!f.type.startsWith('image/')) { msg.textContent = 'Please upload an image (PNG or JPG) of your timetable.'; return; }
   if (!hasAI()) { msg.textContent = f.name + ' received. Add your AI key in script.js to read timetables automatically.'; return; }
   if (!usePro()) return;
   msg.textContent = 'Reading your timetable…';
   try {
-    const t = await callAI('Read this class timetable. Return ONLY a JSON array of objects like {"title":"BIO 101","day":"Mon","start":"09:00"} using Mon, Tue, Wed, Thu or Fri and 24-hour times. No other text.');
-    const classes = JSON.parse(unfence(t));
-    const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+    const image = await fileToDataURL(f);
+    const reply = await callAI(TT_PROMPT, { image, model: CONFIG.VISION_MODEL, temperature: 0 });
+    const classes = parseTimetable(reply);
+    if (!classes.length) throw new Error('No classes found');
+
+    const today = dayStart();
+    let added = 0;
     classes.forEach(c => {
-      const first = addDays(new Date(), (DAYS.indexOf(c.day) - new Date().getDay() + 7) % 7);
-      for (let k = 0; k < 12; k++) {
-        EV.push({ id: uid++, title: c.title, type: 'class', date: fmt(addDays(first, 7 * k)), time: c.start });
-      }
+      c.days.forEach(dow => {
+        // first date on or after today that falls on this weekday
+        const first = addDays(today, (dow - today.getDay() + 7) % 7);
+        for (let k = 0; k < 12; k++) {                          // repeat for 12 weeks
+          const date = fmt(addDays(first, 7 * k));
+          const dup = EV.some(e => e.type === 'class' && e.title === c.title && e.date === date && e.time === c.start);
+          if (dup) continue;                                    // importing twice won't duplicate
+          EV.push({ id: uid++, title: c.title, type: 'class', date, time: c.start, end: c.end, loc: c.loc });
+          added++;
+        }
+      });
     });
     renderCal();
-    msg.textContent = `Added ${classes.length} classes, repeating for 12 weeks.`;
+    msg.textContent = `Added ${classes.length} class${classes.length > 1 ? 'es' : ''} (${added} events, weekdays only, repeating for 12 weeks). Check the times and edit any that look off.`;
   } catch (e) {
-    msg.textContent = 'Couldn’t read that timetable. Try a clearer image.';
+    console.error('Timetable import error:', e);
+    msg.textContent = 'Couldn’t read that timetable. Try a sharper, straight-on image with the times visible.';
   }
 }
 const dz = $('#dz');
@@ -322,34 +475,40 @@ function setMd(m) {
   $('#mr').hidden = true;
 }
 
+const MEAL_FORMAT = `Format rules (follow exactly):
+- Plain text only. Do NOT use emojis, symbols, icons or tables.
+- Use a numbered list written as "1.", "2.", "3." (digits followed by a period).
+- Every idea uses the same three lines: the dish name in bold, then "Ingredients:" with a short list, then "Method:" with one or two sentences and the time.
+- No intro sentence and no closing sentence.`;
+
 async function meal() {
   const v = id => $(id).value || 'any';
-  const prompt = `Mode: ${mealMode}. Ingredients: ${$('#mi').value || 'none'}. Cuisine: ${v('#mc')}. Diet: ${v('#mdi')}. Budget: ${v('#mbd')}. Time: ${v('#mtm')}. Kitchen: ${v('#mkt')}. Suggest 3 simple ideas for a university student.`;
-  
+  const prompt = `Mode: ${mealMode}. Ingredients: ${$('#mi').value || 'none'}. Cuisine: ${v('#mc')}. Diet: ${v('#mdi')}. Budget: ${v('#mbd')}. Time: ${v('#mtm')}. Kitchen: ${v('#mkt')}. Suggest 3 simple ideas for a university student.\n\n${MEAL_FORMAT}`;
+
   const out = $('#mr');
   out.hidden = false;
-  
-  if (!hasAI()) { 
-    out.textContent = 'Add your AI key in script.js to get meal ideas.'; 
-    return; 
+  out.className = 'res';                 // plain look while loading
+
+  if (!hasAI()) {
+    out.textContent = 'Add your AI key in script.js to get meal ideas.';
+    return;
   }
-  if (!usePro()) { 
-    out.hidden = true; 
-    return; 
+  if (!usePro()) {
+    out.hidden = true;
+    return;
   }
-  
+
   out.textContent = 'Thinking…';
-  
-  try { 
-    const reply = await callAI(prompt); 
-    const rawHTML = marked.parse(reply);
-    const cleanHTML = DOMPurify.sanitize(rawHTML);
-    
-    // Fixed: Render the sanitized HTML into 'out' (or your target container)
-    out.innerHTML = cleanHTML; 
-  } 
-  catch (e) { 
-    out.textContent = 'Couldn’t reach the AI. Try again.'; 
+
+  try {
+    const reply = stripEmoji(await callAI(prompt));        // remove any emojis the model still adds
+    const cleanHTML = DOMPurify.sanitize(marked.parse(reply));
+    out.className = 'res md';            // .md = normal whitespace + equal spacing (see CSS)
+    out.innerHTML = cleanHTML;
+  } catch (e) {
+    console.error('AI Meal Error:', e);
+    out.className = 'res';
+    out.textContent = 'Couldn’t reach the AI. Try again.';
   }
 }
 
@@ -414,6 +573,9 @@ function renderHab() {
 
 /* ---------------------------------------------------------------------
    9. AUTH + PROFILE
+   [FIX 6] Login / sign-up now goes through Firebase (auth.js). If Firebase
+   isn't configured yet, the old local-only login is used as a fallback so
+   you can keep testing.
    --------------------------------------------------------------------- */
 const SWATCHES = [['#e6dcef', '#cdb9e3'], ['#f3e6ef', '#cdb9e3'], ['#ddd0ec', '#a98ccf'], ['#efd9de', '#cdb9e3'], ['#e9e0f2', '#bfa9d6'], ['#cdb9e3', '#f3ece1']];
 const DEFAULT_AVATAR = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" class="def" stroke="#5a4580" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/></svg>';
@@ -461,7 +623,7 @@ function paint(el) {
   const av = user && user.av;
   el.style.background = '';
   if (!user) { el.innerHTML = DEFAULT_AVATAR; return; }
-  if (av && av.src) { el.innerHTML = `<img src="${av.src}" alt="">`; return; }
+  if (av && av.src) { el.innerHTML = `<img src="${av.src}" alt="" referrerpolicy="no-referrer">`; return; }
   if (av && av.a != null) { el.innerHTML = animal(ANIMALS[av.a]); return; }
   const c = SWATCHES[(av && av.i) || 0];
   el.style.background = `linear-gradient(135deg,${c[0]},${c[1]})`;
@@ -498,6 +660,7 @@ function photo(f) {
 function avClick() { user ? go('profile') : open_(); }
 function start() { user ? go('transition') : open_(); }
 
+/* --- login / sign-up modal --- */
 function mode(x) {
   authMode = x;
   const up = x === 'up';
@@ -506,31 +669,130 @@ function mode(x) {
   $('#os').textContent = up ? 'Create your account to save your calendar and habits.' : 'Log in to pick up where you left off.';
   $('#ob').textContent = up ? 'Get started' : 'Log in';
   $('#osw').textContent = up ? 'I already have an account' : 'Create an account';
+  authErr('');
 }
 function open_() { mode('up'); $('#ov').classList.add('on'); }
-function shut() { $('#ov').classList.remove('on'); }
+function shut() { $('#ov').classList.remove('on'); authErr(''); }
 
-function auth() {
-  const email = $('#ae').value.trim();
-  if (!email) return;
-  const p = LS.get('azcend_prof_' + email, {});
-  user = { name: p.name || $('#an').value.trim() || email.split('@')[0], email, info: p.info, av: p.av || { i: 0 } };
-
-  // Carry guest data over into the account
-  const guest = { ss: SS.slice(), ev: EV.slice(), pl: PL.slice(), meth: SMT.slice(BUILTIN_METHODS) };
-
-  SS = LS.get('azcend_hist_' + email, []).concat(guest.ss);
-  loadEV(); guest.ev.forEach(x => EV.push({ ...x, id: uid++ })); LS.del('azcend_ev_guest');
-  loadPL(); guest.pl.forEach(x => PL.push(x)); LS.del('azcend_places_guest'); savePL(); rPl();
-  loadMeth(); guest.meth.forEach(x => SMT.push(x)); LS.del('azcend_methods_guest'); saveMeth(); rMeth();
-
-  saveSS(); saveUser(); shut(); renderAv(); renderCal(); rStats(); go('profile');
+/* [FIX 6] Show an error message inside the modal. */
+function authErr(t) { const e = $('#aerr'); if (e) { e.textContent = t || ''; e.hidden = !t; } }
+function authBusy(b) {
+  ['#ob', '#osw', '#gbtn'].forEach(s => { const el = $(s); if (el) el.disabled = b; });
 }
-function logout() {
+
+/* [FIX 6] Email + password button. Uses Firebase when available. */
+async function auth() {
+  const email = $('#ae').value.trim(), pw = $('#ap').value, name = $('#an').value.trim();
+  authErr('');
+  if (!email) { authErr('Enter your email.'); return; }
+
+  if (window.azAuth) {                                   // Firebase path
+    if (!pw) { authErr('Enter your password.'); return; }
+    authBusy(true);
+    try {
+      if (authMode === 'up') await window.azAuth.signUp(email, pw, name);
+      else await window.azAuth.logIn(email, pw);
+      // success: auth.js calls onFirebaseUser() below, which closes the modal
+    } catch (e) {
+      console.error('Auth error:', e.code || e);
+      authErr(window.azAuth.friendly(e));
+    } finally {
+      authBusy(false);
+    }
+    return;
+  }
+
+  // Fallback: old local-only login (used until Firebase keys are added)
+  startUser(email, name, null, { fresh: true, isNew: authMode === 'up' });
+}
+
+/* [FIX 6] "Continue with Google" button. */
+async function googleAuth() {
+  authErr('');
+  if (!window.azAuth) {
+    authErr('Google sign-in needs Firebase. Add your Firebase keys in firebase.js first.');
+    return;
+  }
+  authBusy(true);
+  try {
+    await window.azAuth.google();
+  } catch (e) {
+    console.error('Google auth error:', e.code || e);
+    authErr(window.azAuth.friendly(e));
+  } finally {
+    authBusy(false);
+  }
+}
+
+/* [FIX 6] Called by auth.js after any Firebase sign-in or session restore. */
+window.onFirebaseUser = function (fb, o = {}) {
+  if (!fb) return;
+  startUser(fb.email || (fb.uid + '@firebase.user'), fb.displayName, fb.photoURL, { ...o, fbUid: fb.uid });
+};
+
+/* If Firebase isn't configured, auth.js calls this so the old saved local
+   session still restores. */
+window.onAuthUnavailable = function () { legacyRestore(); };
+
+/* Shared "user is now signed in" routine (Firebase and fallback both use it).
+   opts.fresh = the user just pressed a sign-in button (vs. page reload)
+   opts.isNew = brand-new account, so start the free-credit allowance */
+function startUser(email, name, photoURL, opts = {}) {
+  const p = LS.get('azcend_prof_' + email, {});
+  user = {
+    name: p.name || name || email.split('@')[0],
+    email,
+    fbUid: opts.fbUid || null,
+    info: p.info,
+    av: p.av || (photoURL ? { src: photoURL } : { i: 0 })
+  };
+
+  // Carry guest data over into the account (only right after pressing sign in)
+  const guest = opts.fresh
+    ? { ss: SS.slice(), ev: EV.slice(), pl: PL.slice(), meth: SMT.slice(BUILTIN_METHODS) }
+    : null;
+
+  SS = LS.get('azcend_hist_' + email, []);
+  loadEV(); loadPL(); loadMeth();
+  if (guest) {
+    SS = SS.concat(guest.ss);
+    guest.ev.forEach(x => EV.push({ ...x, id: uid++ })); LS.del('azcend_ev_guest');
+    guest.pl.forEach(x => PL.push(x)); LS.del('azcend_places_guest'); savePL(); rPl();
+    guest.meth.forEach(x => SMT.push(x)); LS.del('azcend_methods_guest'); saveMeth(); rMeth();
+  }
+
+  // New account: start (or restart) the free-credit allowance for this account.
+  if (opts.isNew) {
+    LS.set(usedKey(), 0);
+    try { sessionStorage.removeItem('azcend_w'); } catch (e) { }
+  }
+  loadCredits();
+
+  saveSS(); saveUser(); shut(); renderAv(); renderCal(); rStats(); refreshNotif();
+  if (opts.fresh) {
+    go('profile');
+    if (opts.isNew) setTimeout(welcome, 400);            // show the free-plan welcome once
+  }
+}
+
+/* Old local-only session restore (only used when Firebase isn't configured) */
+function legacyRestore() {
+  if (user) return;
+  const email = LS.get('azcend_cur', null);
+  if (!email) return;
+  startUser(email, null, null, { fresh: false });
+}
+// If the Firebase module can't load at all (blocked CDN, opened as file://),
+// fall back to the local session after a moment.
+setTimeout(() => { if (!window.azAuth) legacyRestore(); }, 1500);
+
+async function logout() {
+  if (window.azAuth) { try { await window.azAuth.logOut(); } catch (e) { console.error(e); } }
   LS.del('azcend_cur');
   user = null; SS = [];
   loadEV(); loadPL(); loadMeth();
-  renderAv(); renderCal(); rStats();
+  loadCredits();
+  renderAv(); renderCal(); rStats(); refreshNotif();
   go('home');
 }
 
@@ -563,7 +825,8 @@ function saveSS() { if (user) LS.set('azcend_hist_' + user.email, SS); }
 function saveUser() {
   if (!user) return;
   LS.set('azcend_prof_' + user.email, { name: user.name, info: user.info, av: user.av });
-  LS.set('azcend_cur', user.email);
+  // Firebase handles its own session; only the local fallback needs this.
+  if (!user.fbUid) LS.set('azcend_cur', user.email);
 }
 function loadEV() {
   EV.length = 0;
@@ -869,7 +1132,6 @@ function initMap() {
     ['res', 'sv', 'rt'].forEach(k => LY[k] = L.layerGroup().addTo(MAP));
     MAP.on('click', onMapClick);
     drawSaved();
-    if (!hasMap()) NEED_KEY('search and nearby places');
   }
   setTimeout(() => MAP.invalidateSize(), 60);
   return true;
@@ -910,20 +1172,58 @@ const toPoint = f => {
   return { n: f.text || (f.place_name || '').split(',')[0], a: f.place_name || '', lat: c[1], lon: c[0] };
 };
 
+/* [FIX 4] OpenStreetMap Nominatim geocoder: free, no key, and good at
+   street addresses, schools and campus buildings. Light use only (1 req/sec). */
+async function nominatim(q, o = {}) {
+  const p = new URLSearchParams({ format: 'jsonv2', q, limit: o.limit || 5 });
+  if (o.prox) {                      // prefer (not require) results near the user / map
+    const d = 0.6;
+    p.set('viewbox', [o.prox.lon - d, o.prox.lat + d, o.prox.lon + d, o.prox.lat - d].join(','));
+  }
+  const r = await fetch('https://nominatim.openstreetmap.org/search?' + p);
+  if (!r.ok) throw new Error('nominatim');
+  return (await r.json()).map(x => ({
+    n: x.name || (x.display_name || '').split(',')[0],
+    a: x.display_name || '',
+    lat: +x.lat,
+    lon: +x.lon
+  }));
+}
+
+/* [FIX 4] One geocoder for everything. Returns a list of {n, a, lat, lon}.
+   Order: MapTiler (if a key exists) then OpenStreetMap, trying the full text
+   first and then a shorter version (drops a leading "Room 204," style part). */
+async function geo(q, o = {}) {
+  const variants = [q];
+  const parts = q.split(',').map(s => s.trim()).filter(Boolean);
+  if (parts.length > 2) variants.push(parts.slice(1).join(', '));
+  for (const v of variants) {
+    if (hasMap()) {
+      try { const r = (await mtGeo(v, o)).map(toPoint); if (r.length) return r; } catch (e) { }
+    }
+    try { const r = await nominatim(v, o); if (r.length) return r; } catch (e) { }
+  }
+  return [];
+}
+
 async function mapSearch() {
   const q = $('#mq').value.trim();
   if (!q || !initMap()) return;
-  if (!hasMap()) { NEED_KEY('search'); return; }
-  const c = Object.keys(CAT_KEYWORDS).find(k => CAT_KEYWORDS[k].test(q));
+  // [FIX 4] Before, any text containing words like "library", "station", "market"
+  // or "study" was treated as a category search, so real addresses such as
+  // "Library Rd" or a school with "Station" in its name never got looked up.
+  // Now only short, address-free phrases count as category searches.
+  const looksLikeAddress = /\d/.test(q) || q.includes(',') || q.split(/\s+/).length > 3;
+  const c = !looksLikeAddress && Object.keys(CAT_KEYWORDS).find(k => CAT_KEYWORDS[k].test(q));
   if (c) return nearby(c);
   say('Searching…');
   try {
     const ctr = MAP.getCenter();
-    searchResults = (await mtGeo(q, { prox: me || { lat: ctr.lat, lon: ctr.lng }, limit: 5 })).map(toPoint);
-    say(searchResults.length ? '' : 'No match found. Try a fuller address.');
+    searchResults = await geo(q, { prox: me || { lat: ctr.lat, lon: ctr.lng }, limit: 5 });
+    say(searchResults.length ? '' : 'No match found. Try adding the street, city and postal code.');
     $('#sres').innerHTML = searchResults.map((p, i) => `<li class="it sr" onclick="pickSR(${i})"><div><b>${esc(p.n)}</b><div class="muted">${esc(p.a)}</div></div></li>`).join('');
   } catch (e) {
-    say('Search failed. Check your MapTiler key.');
+    say('Search failed. Check your connection and try again.');
   }
 }
 function pickSR(i) { $('#sres').innerHTML = ''; showPlace(searchResults[i]); }
@@ -1020,12 +1320,14 @@ async function osrm(m, f, t) {
   const q = d.routes[0];
   return (routeCache[key] = { dur: q.duration, dist: q.distance, coords: q.geometry.coordinates, steps: q.legs[0].steps });
 }
+/* [FIX 4] Uses the shared geocoder, so saved addresses resolve with or
+   without a MapTiler key. */
 async function ensureCoords(p) {
   if (p.lat != null) return true;
   try {
-    const f = (await mtGeo(p.a, { prox: me || undefined, limit: 1 }))[0];
-    if (!f) return false;
-    const q = toPoint(f);
+    const q = (await geo(p.a, { prox: me || undefined, limit: 1 }))[0]
+      || (await geo(p.n + ' ' + p.a, { prox: me || undefined, limit: 1 }))[0]; // retry with the name too
+    if (!q) return false;
     p.lat = q.lat; p.lon = q.lon;
     savePL(); drawSaved();
     return true;
@@ -1137,25 +1439,29 @@ function drawSaved() {
     }
   });
 }
+/* [FIX 4] Saving a place now always tries to find it on the map (MapTiler
+   first, then OpenStreetMap), and tells you clearly if it couldn't. */
 async function addPl() {
   const n = $('#pnm').value.trim(), a = $('#pad').value.trim();
-  if (!n || !a) return;
+  if (!n || !a) { say('Enter a name and an address or building.'); return; }
   const p = { n, c: $('#pcat').value, a, lat: null, lon: null };
   PL.push(p);
   $('#pnm').value = $('#pad').value = '';
-  if (hasMap()) {
-    try {
-      const f = (await mtGeo(a, { prox: me || undefined, limit: 1 }))[0];
-      if (f) { const q = toPoint(f); p.lat = q.lat; p.lon = q.lon; }
-    } catch (e) { }
-  }
+  say('Looking up that address…');
+  try {
+    const q = (await geo(a, { prox: me || undefined, limit: 1 }))[0]
+      || (await geo(n + ' ' + a, { prox: me || undefined, limit: 1 }))[0];
+    if (q) { p.lat = q.lat; p.lon = q.lon; }
+  } catch (e) { }
   savePL(); rPl();
-  say(p.lat == null ? 'Saved. Add your MapTiler key so it can appear on the map.' : 'Saved. Tap its pin on the map for directions.');
+  say(p.lat == null
+    ? 'Saved, but we couldn’t find it on the map. Add the street, city and postal code, or search it on the map and press “Save place”.'
+    : 'Saved. Tap its pin on the map for directions.');
 }
 function showP(i) {
   const p = PL[i];
   initMap();
-  ensureCoords(p).then(ok => ok ? showPlace(p) : say('Add your MapTiler key so this place can appear on the map.'));
+  ensureCoords(p).then(ok => ok ? showPlace(p) : say('Couldn’t find that address on the map. Try editing it with the full street, city and postal code.'));
 }
 function goHome() {
   const h = PL.find(p => p.c === 'Home') || PL.find(p => p.c === 'Dorm');
@@ -1203,21 +1509,39 @@ function gap() {
 
 /* ---------------------------------------------------------------------
    12. PLANS (free tries / Pro)
+   [FIX 6] Credits are now stored per account (guests share one allowance).
    --------------------------------------------------------------------- */
 const FREE_TRIES = 5;
-let plan = LS.get('azcend_plan', 'free');
-let used = LS.get('azcend_used', 0);
+const usedKey = () => 'azcend_used' + (user ? '_' + user.email : '');
+const planKey = () => 'azcend_plan' + (user ? '_' + user.email : '');
+let plan = 'free';
+let used = 0;
 let billing = 'monthly';
 const triesLeft = () => Math.max(0, FREE_TRIES - used);
 
+/* Load this account's plan and credits (called on login, logout, page load). */
+function loadCredits() {
+  plan = LS.get(planKey(), 'free');
+  used = LS.get(usedKey(), 0);
+  updPlan();
+}
+
 function updPlan() { $('#planb').textContent = plan === 'pro' ? 'Pro' : 'Free · ' + triesLeft() + ' left'; }
+
 function usePro() {
   if (plan === 'pro') return true;
-  if (used >= FREE_TRIES) { openPlans(`You’ve used all ${FREE_TRIES} free tries.`); return false; }
+
+  /* ---- START credit limit (un-comment to enable) ----
+  if (used >= FREE_TRIES) {
+    openPlans(`You’ve used all ${FREE_TRIES} free tries.`);   // payment trigger
+    return false;
+  }
   used++;
-  LS.set('azcend_used', used);
+  LS.set(usedKey(), used);
   updPlan();
-  return true;
+  ---- END credit limit ---- */
+
+  return true;   // testing mode: always allowed
 }
 function setBill(b) {
   billing = b;
@@ -1236,7 +1560,13 @@ function closePlans() { $('#pov').classList.remove('on'); }
 function upgrade() {
   if (CONFIG.CHECKOUT_URL) {
     const sep = CONFIG.CHECKOUT_URL.includes('?') ? '&' : '?';
-    window.open(CONFIG.CHECKOUT_URL + sep + 'plan=' + billing, '_blank', 'noopener');
+    // [FIX 6] If the user is signed in, pass their email / Firebase id to a
+    // Stripe Payment Link so the payment can be matched to the account.
+    let extra = '';
+    if (user) {
+      extra = '&prefilled_email=' + enc(user.email) + (user.fbUid ? '&client_reference_id=' + enc(user.fbUid) : '');
+    }
+    window.open(CONFIG.CHECKOUT_URL + sep + 'plan=' + billing + extra, '_blank', 'noopener');
   } else {
     $('#pnote').textContent = 'Checkout isn’t connected yet. Add your payment link in script.js (CONFIG.CHECKOUT_URL).';
   }
@@ -1270,6 +1600,65 @@ function dueList() {
     .filter(x => x.d >= 0 && x.d <= 5)
     .sort((a, b) => a.d - b.d);
 }
+
+/* [FIX 3] NOTIFICATIONS TAB
+   An item is "upcoming" if it is:
+     - an assignment or exam due within the next 5 days, or
+     - a class today (not started yet) or within the next 2 days.
+   Each item is unread until the user clicks "Mark as read", "Mark all as
+   read", or simply leaves the Notifications page (viewing counts as read).
+   The tab only exists in the nav while at least one unread item exists. */
+const READ_KEY = 'azcend_read';
+const NOTIF_KIND = { assignment: 'Assignment', deadline: 'Exam or deadline', class: 'Class' };
+
+function upcomingItems() {
+  const now = new Date(), out = [];
+  EV.forEach(e => {
+    const d = daysTo(e);
+    if (e.type === 'assignment' || e.type === 'deadline') {
+      if (d >= 0 && d <= 5) out.push({ e, d });
+    } else if (e.type === 'class') {
+      if (d < 0 || d > 2) return;
+      if (d === 0 && e.time && new Date(e.date + 'T' + e.time) < now) return;   // already started
+      out.push({ e, d });
+    }
+  });
+  out.forEach(x => { x.k = `${x.e.id}|${x.e.date}|${x.e.time || ''}`; x.kind = NOTIF_KIND[x.e.type]; });
+  return out.sort((a, b) => (a.e.date + (a.e.time || '')).localeCompare(b.e.date + (b.e.time || '')));
+}
+function unreadItems() {
+  const read = LS.get(READ_KEY, {});
+  return upcomingItems().filter(x => !read[x.k]);
+}
+function notifWhen(x) {
+  const day = x.d === 0 ? 'Today' : x.d === 1 ? 'Tomorrow' : 'In ' + x.d + ' days (' + shortDate(x.e.date) + ')';
+  return day + (x.e.time && !x.e.all ? ' at ' + x.e.time : '');
+}
+function renderNotif() {
+  const items = unreadItems();
+  $('#nl').innerHTML = items.length
+    ? items.map(x => `<li class="it"><span class="ev t-${x.e.type}" style="margin:0">${esc(x.kind)}</span><div style="flex:1"><b>${esc(x.e.title)}</b><div class="muted">${esc(notifWhen(x))}${x.e.loc ? ' · ' + esc(x.e.loc) : ''}</div></div><button class="chip" onclick="markRead('${x.k}')">Mark as read</button></li>`).join('')
+    : '<p class="muted">You’re all caught up. This tab will reappear when something new is coming up.</p>';
+  $('#nall').hidden = !items.length;
+}
+function markRead(k) {
+  const read = LS.get(READ_KEY, {});
+  read[k] = 1;
+  LS.set(READ_KEY, read);
+  refreshNotif();
+}
+function markAllRead() {
+  const read = LS.get(READ_KEY, {});
+  unreadItems().forEach(x => { read[x.k] = 1; });
+  LS.set(READ_KEY, read);
+  refreshNotif();
+}
+/* Re-draw the tab bar and (if open) the notifications list. */
+function refreshNotif() {
+  renderTabs();
+  if (document.body.dataset.page === 'notifications') renderNotif();
+}
+
 function checkDue() {
   const due = dueList(), seen = LS.get('azcend_alerts', {});
   due.forEach(x => {
@@ -1283,6 +1672,7 @@ function checkDue() {
   $('#bellc').textContent = due.length;
   $('#bellc').hidden = !due.length;
   if (!$('#bpan').hidden) rBell();
+  refreshNotif();   // [FIX 3] keep the Notifications tab in sync
 }
 function rBell() {
   const due = dueList();
@@ -1653,17 +2043,18 @@ function playVid() {
 /* ---------------------------------------------------------------------
    17. ASSISTANT CHAT
    --------------------------------------------------------------------- */
-const SYS = 'You are the AZCEND assistant inside a website that helps students move from high school to university. Sections: Home, Transition (calendar where clicking a day opens a small add-event window, timetable image upload, meal ideas, grocery list), Self reliance (review scheduler, pre-reading checklist, habit tracker, create-your-own study methods), Networking (connect Gmail or Instagram for events, find your crowd, start a community), Map (search, nearby places, saved places with walk/bike/car/bus directions, between-classes reminders), Profile (student info, picture, shortcuts). Answer briefly, under 80 words, and say where to click.';
+const SYS = 'You are the AZCEND assistant inside a website that helps students move from high school to university. Sections: Home, Transition (calendar where clicking a day opens a small add-event window, timetable image upload, meal ideas, grocery list), Self reliance (review scheduler, pre-reading checklist, habit tracker, create-your-own study methods), Networking (connect Gmail or Instagram for events, find your crowd, start a community), Map (search, nearby places, saved places with walk/bike/car/bus directions, between-classes reminders), Notifications (appears when assignments, exams or classes are coming up), Profile (student info, picture, shortcuts). Answer briefly, under 80 words, and say where to click.';
 const FAQ = [
   [/direction|route|bus|bike|bicycle|car |walk|go home|how long/i, 'Open Map and tap a saved pin, or press Directions on any place. You’ll see walk, bike, car and bus times with the fastest at the top, plus step-by-step directions.'],
   [/own method|custom|create.*method|my method/i, 'On Self reliance, open Create your own method at the bottom of the study methods list. Name it, add your steps one per line, and start a session with it.'],
-  [/timetable|import|upload/i, 'On Transition, drop a photo of your timetable into the upload box. With your AI key added, it reads the classes and adds them with reminders.'],
+  [/timetable|import|upload/i, 'On Transition, drop a photo of your timetable into the upload box. With your AI key added, it reads the classes and adds them to weekdays with reminders.'],
+  [/notif|alert|due soon/i, 'A Notifications tab appears in the top bar when an assignment, exam or class is coming up. Open it to see what is due, then mark items as read and the tab goes away.'],
   [/calendar|event|schedule|remind/i, 'Open Transition and click any day on the calendar. A small window lets you add a title, time, location and reminder. You can also drag events to another day.'],
   [/map|near|grocer|store|coffee|distance/i, 'Open Map and type something like “grocery store”. You’ll be asked if you want a list with distances and walking times. You can also search an address.'],
   [/meal|food|cook|recipe/i, 'On Transition, scroll to Meals. Enter the ingredients you have and a cuisine, then press Get ideas. Add items to your grocery list on the right.'],
   [/study|review|habit|reading|exam/i, 'Open Self reliance. Add an exam date to get spaced reviews, tick off pre-readings per class, and track your weekly habits.'],
   [/club|communit|friend|network/i, 'Open Networking. Connect Gmail or Instagram to see upcoming events, find clubs that match your interests, or start your own community.'],
-  [/profile|picture|photo|login|log in|sign/i, 'Click the circle at the top right. Sign up or log in, then add your university, year, a photo and your shortcuts.']
+  [/profile|picture|photo|login|log in|sign/i, 'Click the circle at the top right. Sign up or log in (email or Google), then add your university, year, a photo and your shortcuts.']
 ];
 const SUGGESTIONS = ['How do I add an event?', 'How do I find nearby stores?', 'How do I import my timetable?'];
 
@@ -1725,7 +2116,9 @@ const curId = () => document.querySelector('.page.on').id.slice(2);
 function swipe(d) {
   if (ses) return;
   const order = ['home', 'transition', 'self', 'net', 'map'].concat(user ? ['profile'] : []);
-  const i = order.indexOf(curId()) + d;
+  const at = order.indexOf(curId());
+  if (at < 0) return;                       // e.g. on the Notifications page: no swipe paging
+  const i = at + d;
   if (i >= 0 && i < order.length) go(order[i]);
 }
 const NOSWIPE = '.rail,input,select,textarea,.ht,.ov,.cpan';
@@ -1771,15 +2164,10 @@ function addLink() {
 
 /* ---------------------------------------------------------------------
    INIT
+   [FIX 6] The old restoreSession() block is gone: Firebase restores the
+   session itself (auth.js -> onFirebaseUser). The local-only session is
+   restored by legacyRestore() when Firebase isn't configured.
    --------------------------------------------------------------------- */
-(function restoreSession() {
-  const email = LS.get('azcend_cur', null);
-  if (!email) return;
-  const p = LS.get('azcend_prof_' + email, {});
-  user = { name: p.name || email.split('@')[0], email, info: p.info, av: p.av || { i: 0 } };
-  SS = LS.get('azcend_hist_' + email, []);
-})();
-
 go('home');
 rAdv();
 setMd('cook');
@@ -1791,6 +2179,7 @@ loadEV();
 APP_READY = true; // allow saving only after the first load
 loadPL();
 loadMeth();
+loadCredits();
 
 renderAv();
 renderCal();
@@ -1804,7 +2193,6 @@ rHelp();
 renderLinks();
 checkDue();
 tickRem();
-updPlan();
 rStats();
 
 setInterval(tickRem, 30000);

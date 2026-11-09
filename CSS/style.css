@@ -3921,3 +3921,43 @@ textarea {
     max-height: none;
     overflow: visible
 }
+
+/* ===== Notifications tab badge, auth modal, meal output ===== */
+
+/* Count badge inside the Notifications tab button */
+.tbadge {
+    display: inline-grid;
+    place-items: center;
+    min-width: 18px;
+    height: 18px;
+    padding: 0 5px;
+    margin-left: 6px;
+    border-radius: 9px;
+    background: var(--deep);
+    color: #f3ece1;
+    font-size: .68rem;
+    font-weight: 700;
+    vertical-align: middle;
+}
+.tabs button.on .tbadge { background: #f3ece1; color: var(--deep); }
+
+/* Google button + "or" divider + error line in the login modal */
+.gbtn { display: flex; align-items: center; justify-content: center; gap: 10px; background: #fff; }
+.adiv { display: flex; align-items: center; gap: 12px; color: var(--ink2); font-size: .8rem; }
+.adiv::before, .adiv::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+.aerr { color: #9b2c2c; font-size: .85rem; margin: 0; }
+.btn:disabled { opacity: .6; cursor: default; }
+
+/* Meal ideas: normal whitespace (the old pre-wrap created uneven gaps) and
+   identical spacing between every paragraph, list and list item */
+.res.md { white-space: normal; line-height: 1.55; }
+.res.md > * { margin: 0 0 12px; }
+.res.md > *:last-child { margin-bottom: 0; }
+.res.md ol { list-style: decimal; padding-left: 22px; }
+.res.md ul { list-style: disc; padding-left: 22px; }
+.res.md li { margin: 0 0 12px; padding-left: 4px; }
+.res.md li:last-child { margin-bottom: 0; }
+.res.md li > p { margin: 0 0 4px; }
+.res.md li > p:last-child { margin-bottom: 0; }
+.res.md h1, .res.md h2, .res.md h3 { font-size: 1rem; margin: 0 0 8px; }
+
