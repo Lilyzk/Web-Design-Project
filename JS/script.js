@@ -4,24 +4,20 @@
 
 /* ---------------------------------------------------------------------
    1. SETTINGS
-   WARNING: keys in front-end code are visible to anyone who opens the
-   site. Move the AI call (and ideally map calls) to a small backend
-   before launch.
-   NOTE: the Groq and MapTiler keys that were in the previous version were
-   posted publicly. Revoke them and create new ones, then paste the new
-   ones below (or better, keep them on a server).
    --------------------------------------------------------------------- */
 const CONFIG = {
   MAPTILER_KEY: 'O23PDLswcoaK3ruYRya4',   // https://cloud.maptiler.com/account/keys/
-  AI_KEY: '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', // https://console.groq.com/
+  AI_KEY: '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',             // https://console.groq.com/
   AI_MODEL: 'openai/gpt-oss-120b',     // text model (meals, chat, invites...)
-  // Check https://console.groq.com/docs/vision
-  VISION_MODEL: 'meta-llama/llama-4-scout-17b-16e-instruct',
+  // The text model above cannot see images. Timetable photos use
+  // this vision-capable Groq model instead. Check https://console.groq.com/docs/vision
+  // for the current model name if this one is ever retired.
+  VISION_MODEL: 'qwen/qwen3.8-27b',  // vision model (timetables, scanned PDFs)
   // Free public OSRM servers: light, non-commercial use only (1 req/sec).
   ROUTE_BASE: 'https://routing.openstreetmap.de',
   VIDEO_URL: '../assets/Tutorial Web Nav.mp4',
-  PRICE_MONTHLY: '$25.99',
-  PRICE_YEARLY: '$250',
+  PRICE_MONTHLY: '$5.99',
+  PRICE_YEARLY: '$58.00',
   CHECKOUT_URL: ''                   // Stripe Payment Link etc.
 };
 
@@ -69,14 +65,13 @@ function stripEmoji(t) {
     .replace(/^[ \t]+$/gm, '');                                 // blank lines that only had emoji
 }
 
-/* AI helper: every AI feature goes through here.
-   callAI('prompt') or callAI(null, { system, history })
-   [FIX 1] options: model (override), image (data URL), temperature */
 async function callAI(prompt, { system, history = [], model, image, temperature = 0.7 } = {}) {
   // With an image, the user message becomes a list of text + image parts.
+  // image can be one data URL or an array of them (multi-page PDFs)
+  const imgs = image ? [].concat(image) : [];
   const userMsg = prompt
-    ? [{ role: 'user', content: image
-        ? [{ type: 'text', text: prompt }, { type: 'image_url', image_url: { url: image } }]
+    ? [{ role: 'user', content: imgs.length
+        ? [{ type: 'text', text: prompt }, ...imgs.map(u => ({ type: 'image_url', image_url: { url: u } }))]
         : prompt }]
     : [];
   const messages = [
@@ -129,7 +124,6 @@ function renderTabs() {
 
 function go(id) {
   const prev = document.body.dataset.page;
-  // [FIX 3] Leaving the Notifications page counts as "viewed": mark them read.
   if (prev === 'notifications' && id !== 'notifications') markAllRead();
   document.body.dataset.page = id;
   if (id === 'map') { rGap(); initMap(); }
@@ -313,31 +307,31 @@ function dp(ev, d) {
 }
 
 /* ---------------------------------------------------------------------
-   [FIX 1] TIMETABLE IMPORT
-   What was wrong before:
-   - The image was never sent to the AI (and the model was text-only), so
-     it replied with guesses in an unexpected shape.
-   - The code trusted that reply blindly, so c.title / c.day were undefined:
-     "undefined" events, and an invalid day gave an invalid start date.
-   What happens now:
-   - The photo is resized and sent to a vision model.
-   - The reply is parsed defensively; every class is validated.
-   - Only Monday to Friday are accepted (weekends are dropped).
-   - Times are normalised to 24-hour HH:MM, and an end time is read too.
+   TIMETABLE IMPORT + SCHOOL YEAR (works with any schedule system)
    --------------------------------------------------------------------- */
-const TT_PROMPT = `You are reading a photo or screenshot of a weekly university class timetable.
-Return ONLY a JSON array, no other text and no markdown. Each item must look like:
-{"title":"BIO 101","days":["Mon","Wed"],"start":"09:30","end":"10:20","location":"Room 204"}
+const TT_PROMPT = `You are reading a class timetable. It can be any system: a rotating cycle (Day 1, Day 2, Day A to F, Cycle 1 to 6), weekdays (Mon to Fri), alternating weeks (Week A / Week B), or a mix.
+Return ONLY a JSON array, no other text and no markdown. Each item is one class:
+{"title":"Math","block":"A Block","days":["Day 1"],"start":"08:40","end":"09:55","location":""}
 Rules:
-- "title" is the course code or class name exactly as printed. Never invent classes.
-- "days" uses only Mon, Tue, Wed, Thu, Fri. Classes are weekdays only. Ignore Saturday and Sunday.
-- If the same class appears on several days at the same time, list all those days in one item.
-- If it appears at different times on different days, return a separate item for each time.
-- "start" and "end" are 24-hour HH:MM (for example 1:30 PM becomes 13:30). Read the time from the row/column label of the cell, not from guesses.
-- "location" is optional; use an empty string if none is printed.
+- Include only real classes, labs, tutorials or study periods (for example Math, English, Spare). Do NOT include breaks, lunch, travel time, recess, passing time or empty cells.
+- "title" is the subject without the block, so "Computer Science (B Block)" becomes title "Computer Science" and block "B Block".
+- "days" holds the exact labels the class appears under: "Day 1", "Day A", "Cycle 3", or weekday names Mon, Tue, Wed, Thu, Fri. If the timetable also alternates weeks, add the week label too, for example ["Mon","Week A"]. If the same class is under several labels at the same time, list them all.
+- Every cell is a separate item. The same subject at different times or under different labels with different times is separate items.
+- "start" and "end" come from the time label of that row or column, in 24-hour HH:MM (1:25 PM becomes 13:25).
+- "location" is optional; use "" if none is shown.
 - If you cannot read any classes, return [].`;
 
-/* Resize the photo (keeps text readable, keeps the request small). */
+const SYCAL_PROMPT = today => `You are reading a school or university year calendar. Today is ${today}; use it to pick the right years.
+Return ONLY a JSON object, no other text and no markdown:
+{"start":"YYYY-MM-DD","end":"YYYY-MM-DD","noSchool":[{"name":"Winter break","start":"YYYY-MM-DD","end":"YYYY-MM-DD"}]}
+Rules:
+- "start" is the first day of classes and "end" is the last day of classes.
+- "noSchool" lists every day or range with no classes: holidays, fall, winter and spring/March breaks, PD or professional activity days, reading weeks, long weekends. A single day uses the same date for start and end.
+- Only include dates you can actually read. Never invent dates. Omit a field you cannot find.`;
+
+/* ----- file reading: image / pdf / html / ics / text ----- */
+
+/* Resize an image file (keeps text readable, keeps the request small). */
 function fileToDataURL(file, maxDim = 1800) {
   return new Promise((resolve, reject) => {
     const url = URL.createObjectURL(file);
@@ -359,24 +353,170 @@ function fileToDataURL(file, maxDim = 1800) {
   });
 }
 
-/* Day name -> JS day number (Sun = 0). Weekends are deliberately absent. */
-const WEEKDAY_NUM = { mon: 1, tue: 2, wed: 3, thu: 4, fri: 5 };
-const WEEKDAY_LABEL = { 1: 'Mon', 2: 'Tue', 3: 'Wed', 4: 'Thu', 5: 'Fri' };
+/* Load PDF.js from the CDN only when a PDF is actually uploaded. */
+const PDFJS = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/';
+function loadPdfJs() {
+  if (window.pdfjsLib) return Promise.resolve(window.pdfjsLib);
+  return new Promise((resolve, reject) => {
+    const s = document.createElement('script');
+    s.src = PDFJS + 'pdf.min.js';
+    s.onload = () => { pdfjsLib.GlobalWorkerOptions.workerSrc = PDFJS + 'pdf.worker.min.js'; resolve(window.pdfjsLib); };
+    s.onerror = () => reject(new Error('Couldn’t load the PDF reader. Check your connection.'));
+    document.head.appendChild(s);
+  });
+}
 
-/* Accepts ["Mon","Wed"], "Mon, Wed", "Monday", or letter codes like "MWF"/"TR". */
+/* PDF -> text lines (cells on the same row joined with " | "). Scanned PDFs
+   with no text are rendered to images for the vision model instead. */
+async function readPdf(file) {
+  const lib = await loadPdfJs();
+  const pdf = await lib.getDocument({ data: await file.arrayBuffer() }).promise;
+  const pages = Math.min(pdf.numPages, 8);
+  let text = '';
+  for (let p = 1; p <= pages; p++) {
+    const tc = await (await pdf.getPage(p)).getTextContent();
+    const rows = {};
+    tc.items.forEach(it => {
+      if (!it.str.trim()) return;
+      const y = Math.round(it.transform[5] / 3);                 // group items on the same line
+      (rows[y] = rows[y] || []).push({ x: it.transform[4], t: it.str.trim() });
+    });
+    Object.keys(rows).map(Number).sort((a, b) => b - a)          // top of page first
+      .forEach(y => { text += rows[y].sort((a, b) => a.x - b.x).map(c => c.t).join(' | ') + '\n'; });
+    text += '\n';
+  }
+  if (text.replace(/\s/g, '').length >= 40) return { kind: 'text', text: text.slice(0, 40000) };
+
+  const images = [];                                              // scanned PDF: send page images
+  for (let p = 1; p <= Math.min(pdf.numPages, 3); p++) {
+    const page = await pdf.getPage(p), vp = page.getViewport({ scale: 1.6 });
+    const cv = document.createElement('canvas');
+    cv.width = vp.width; cv.height = vp.height;
+    await page.render({ canvasContext: cv.getContext('2d'), viewport: vp }).promise;
+    images.push(cv.toDataURL('image/jpeg', 0.85));
+  }
+  return { kind: 'image', images };
+}
+
+/* HTML -> readable text (table rows become "cell | cell | cell" lines). */
+function readHtml(html) {
+  const doc = new DOMParser().parseFromString(html, 'text/html');
+  doc.querySelectorAll('script,style,noscript').forEach(n => n.remove());
+  doc.querySelectorAll('tr').forEach(tr => {
+    const cells = [...tr.children].map(c => c.textContent.replace(/\s+/g, ' ').trim()).filter(Boolean);
+    tr.textContent = cells.join(' | ');
+  });
+  doc.querySelectorAll('tr,li,p,div,br,h1,h2,h3,h4,h5,h6,dt,dd').forEach(n => n.append('\n'));
+  return (doc.body.textContent || '').replace(/[ \t]+/g, ' ').replace(/\n\s*\n+/g, '\n').trim().slice(0, 40000);
+}
+
+/* One entry point for every file type.
+   Returns {kind:'image', images:[...]}, {kind:'text', text}, or {kind:'ics', text}. */
+async function loadSource(f) {
+  const name = (f.name || '').toLowerCase(), type = f.type || '';
+  if (type.startsWith('image/')) return { kind: 'image', images: [await fileToDataURL(f)] };
+  if (type === 'application/pdf' || name.endsWith('.pdf')) return readPdf(f);
+  if (name.endsWith('.ics') || name.endsWith('.ical') || type === 'text/calendar') return { kind: 'ics', text: await f.text() };
+  if (name.endsWith('.html') || name.endsWith('.htm') || type === 'text/html') return { kind: 'text', text: readHtml(await f.text()) };
+  if (/\.(txt|csv|tsv|md)$/.test(name) || type.startsWith('text/')) return { kind: 'text', text: (await f.text()).slice(0, 40000) };
+  throw new Error('Unsupported file. Use an image, PDF, HTML, .ics or text file.');
+}
+
+/* Ask the AI about a loaded source (vision model for images, text model otherwise). */
+function askSource(src, prompt) {
+  return src.kind === 'image'
+    ? callAI(prompt, { image: src.images, model: CONFIG.VISION_MODEL, temperature: 0 })
+    : callAI(prompt + '\n\nContent:\n' + src.text, { temperature: 0 });
+}
+
+/* ----- .ics calendar parsing (runs locally, no AI) ----- */
+function icsDate(val) {
+  const m = String(val).match(/^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})?(Z)?)?$/);
+  if (!m) return null;
+  if (!m[4]) return { ymd: `${m[1]}-${m[2]}-${m[3]}`, hm: '', all: true };
+  if (m[7]) {                                                      // UTC time -> local
+    const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]));
+    return { ymd: fmt(d), hm: pad(d.getHours()) + ':' + pad(d.getMinutes()), all: false };
+  }
+  return { ymd: `${m[1]}-${m[2]}-${m[3]}`, hm: m[4] + ':' + m[5], all: false };
+}
+function parseICS(text) {
+  const evs = [];
+  let cur = null;
+  text.replace(/\r?\n[ \t]/g, '').split(/\r?\n/).forEach(line => {
+    if (line === 'BEGIN:VEVENT') { cur = { ex: [] }; return; }
+    if (line === 'END:VEVENT') { if (cur && cur.s) evs.push(cur); cur = null; return; }
+    if (!cur) return;
+    const i = line.indexOf(':');
+    if (i < 0) return;
+    const key = line.slice(0, i).split(';')[0].toUpperCase(), val = line.slice(i + 1);
+    const clean = v => v.replace(/\\n/gi, ' ').replace(/\\([,;])/g, '$1').trim();
+    if (key === 'SUMMARY') cur.title = clean(val);
+    else if (key === 'LOCATION') cur.loc = clean(val);
+    else if (key === 'DTSTART') cur.s = icsDate(val);
+    else if (key === 'DTEND') cur.e = icsDate(val);
+    else if (key === 'RRULE') cur.rr = val;
+    else if (key === 'EXDATE') val.split(',').forEach(x => { const d = icsDate(x); if (d) cur.ex.push(d.ymd); });
+  });
+  return evs;
+}
+/* Dates an event happens on (handles simple DAILY / WEEKLY repeat rules). */
+function icsDates(ev, limit) {
+  const base = ev.s.ymd;
+  if (!ev.rr) return [base];
+  const r = {};
+  ev.rr.split(';').forEach(p => { const [k, v] = p.split('='); r[k] = v; });
+  const until = r.UNTIL ? (icsDate(r.UNTIL) || {}).ymd : null;
+  const end = [until, limit].filter(Boolean).sort()[0];
+  const max = Math.min(+(r.COUNT || 1e9), 1500), inter = +r.INTERVAL || 1;
+  const start = new Date(base + 'T00:00'), res = [];
+  if (r.FREQ === 'DAILY') {
+    for (let d = start; fmt(d) <= end && res.length < max; d = addDays(d, inter)) res.push(fmt(d));
+    return res;
+  }
+  if (r.FREQ === 'WEEKLY') {
+    const map = { SU: 0, MO: 1, TU: 2, WE: 3, TH: 4, FR: 5, SA: 6 };
+    const days = (r.BYDAY ? r.BYDAY.split(',').map(x => map[x.slice(-2)]) : [start.getDay()])
+      .sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7));
+    const wk0 = addDays(start, -((start.getDay() + 6) % 7));       // Monday of the first week
+    for (let w = 0; res.length < max; w += inter) {
+      const ws = addDays(wk0, 7 * w);
+      if (fmt(ws) > end) break;
+      for (const dow of days) {
+        const ds = fmt(addDays(ws, (dow + 6) % 7));
+        if (ds < base) continue;
+        if (ds > end || res.length >= max) break;
+        res.push(ds);
+      }
+    }
+    return res;
+  }
+  return [base];
+}
+
+/* ----- parsing the AI's timetable reply ----- */
+const WEEKDAY_NUM = { mon: 1, tue: 2, wed: 3, thu: 4, fri: 5 };   // weekends deliberately absent
+const ISO = /^\d{4}-\d{2}-\d{2}$/;
+const natSort = (a, b) => a.localeCompare(b, undefined, { numeric: true });
+
+/* Split labels into weekdays, cycle days (Day 1 -> "1") and weeks (Week A -> "A"). */
 function normDays(v) {
-  const tokens = Array.isArray(v) ? v : String(v == null ? '' : v).split(/[\s,\/&]+/);
-  const out = new Set();
+  const tokens = Array.isArray(v) ? v : String(v == null ? '' : v).split(/[,\/&]+/);
+  const wd = new Set(), cyc = new Set(), wk = new Set();
   tokens.forEach(t => {
     t = String(t).trim();
     if (!t) return;
-    const key = t.slice(0, 3).toLowerCase();
-    if (WEEKDAY_NUM[key]) { out.add(WEEKDAY_NUM[key]); return; }
-    if (/^[MTWRF]+$/i.test(t)) {                    // letter codes: R = Thursday
-      t.toUpperCase().split('').forEach(c => out.add({ M: 1, T: 2, W: 3, R: 4, F: 5 }[c]));
+    if (/^week\b/i.test(t)) { wk.add(t.replace(/^week\s*/i, '').trim().toUpperCase()); return; }
+    if (/^(mon|tue|wed|thu|fri)/i.test(t)) { wd.add(WEEKDAY_NUM[t.slice(0, 3).toLowerCase()]); return; }
+    if (/^(sat|sun)/i.test(t)) return;                            // weekends ignored
+    if (/^[MTWRF]{2,}$/i.test(t)) {                               // letter codes: MWF, TR (R = Thursday)
+      t.toUpperCase().split('').forEach(c => wd.add({ M: 1, T: 2, W: 3, R: 4, F: 5 }[c]));
+      return;
     }
+    const lab = t.replace(/^(day|cycle)\s*/i, '').trim().toUpperCase();
+    if (lab) cyc.add(lab);
   });
-  return [...out].sort();
+  return { wd: [...wd], cyc: [...cyc], wk: [...wk] };
 }
 
 /* "9:30", "9:30 AM", "1 pm", "13:30" -> "HH:MM", or '' if unreadable. */
@@ -393,69 +533,233 @@ function normTime(v) {
   return pad(h) + ':' + pad(min);
 }
 
-/* Pull the JSON array out of the reply and validate every item. */
+const NOT_CLASS = /\b(break|lunch|travel|recess|passing|transition|dismissal)\b/i;
+
+/* Pull the JSON out of the reply and validate every class. */
 function parseTimetable(raw) {
-  let text = unfence(String(raw));
-  const a = text.indexOf('['), b = text.lastIndexOf(']');
-  if (a === -1 || b === -1) {                       // some models wrap it as {"classes":[...]}
-    const o = JSON.parse(text);
-    text = JSON.stringify(Array.isArray(o) ? o : (o.classes || o.timetable || []));
-  } else {
-    text = text.slice(a, b + 1);
-  }
-  const arr = JSON.parse(text);
+  const text = unfence(String(raw));
+  const i = [text.indexOf('['), text.indexOf('{')].filter(x => x >= 0);
+  const j = Math.max(text.lastIndexOf(']'), text.lastIndexOf('}'));
+  if (!i.length || j < 0) return [];
+  const data = JSON.parse(text.slice(Math.min(...i), j + 1));
+  const arr = Array.isArray(data) ? data : (data.classes || data.timetable || []);
   if (!Array.isArray(arr)) return [];
 
   const seen = new Set(), out = [];
   arr.forEach(c => {
     if (!c || typeof c !== 'object') return;
-    const title = String(c.title || c.name || c.course || '').trim();
-    const days = normDays(c.days != null ? c.days : c.day);
-    const start = normTime(c.start || c.time);
-    const end = normTime(c.end);
-    if (!title || title.toLowerCase() === 'undefined' || !days.length || !start) return;  // skip bad rows
-    const k = title + '|' + days.join('') + '|' + start;
+    let title = String(c.title || c.name || c.course || '').trim();
+    let block = String(c.block || '').trim();
+    const mb = title.match(/^(.*?)\s*\(([^)]*block[^)]*)\)\s*$/i);   // "Math (A Block)"
+    if (mb) { title = mb[1].trim(); block = block || mb[2].trim(); }
+    if (!title || title.toLowerCase() === 'undefined' || NOT_CLASS.test(title)) return;
+
+    const { wd, cyc, wk } = normDays(c.days != null ? c.days : c.day);
+    // A range like "8:40 AM - 9:55 AM" may arrive in "start"
+    const rng = String(c.start || c.time || '').split(/\s*(?:–|—|-|to)\s*/i);
+    const start = normTime(rng[0]);
+    const end = normTime(c.end || rng[1]);
+    if (!start || (!wd.length && !cyc.length)) return;                // skip bad rows
+
+    const k = title + '|' + wd.join('') + cyc.join('') + wk.join('') + '|' + start;
     if (seen.has(k)) return;
     seen.add(k);
-    out.push({ title, days, start, end: end > start ? end : '', loc: String(c.location || c.room || '').trim() });
+    out.push({ title, block, wd, cyc, wk, start, end: end > start ? end : '', loc: String(c.location || c.room || '').trim() });
   });
   return out;
+}
+
+/* ----- school year settings (first day, last day, breaks, cycle start) ----- */
+let SY = { start: '', end: '', first: 1, firstWk: 1, off: [] };
+let LAST_TT = [];                                   // last parsed classes, so we can re-apply them
+const syKey = () => 'azcend_sy_' + (user ? user.email : 'guest');
+const ttKey = () => 'azcend_tt_' + (user ? user.email : 'guest');
+
+function defaultSY() {
+  const t = new Date(), y = t.getMonth() >= 6 ? t.getFullYear() + 1 : t.getFullYear();
+  return { start: fmt(t), end: y + '-06-30', first: 1, firstWk: 1, off: [] };   // user confirms/edits these
+}
+function loadSY() {
+  SY = Object.assign(defaultSY(), LS.get(syKey(), {}));
+  LAST_TT = LS.get(ttKey(), []);
+  rSY();
+}
+function saveSY() { LS.set(syKey(), SY); }
+function rSY() {
+  if (!$('#sy-start')) return;
+  $('#sy-start').value = SY.start;
+  $('#sy-end').value = SY.end;
+  $('#sy-first').value = SY.first;
+  if ($('#sy-fwk')) $('#sy-fwk').value = SY.firstWk;
+  $('#sy-off').innerHTML = SY.off.length
+    ? SY.off.map((o, i) => `<li class="it"><span><b>${esc(o.n)}</b><div class="muted">${shortDate(o.s)}${o.e !== o.s ? ' to ' + shortDate(o.e) : ''}</div></span><button class="chip" style="margin-left:auto" onclick="rmOff(${i})" aria-label="Remove">×</button></li>`).join('')
+    : '<p class="muted">No breaks added yet.</p>';
+  $('#sy-re').hidden = !LAST_TT.length;
+}
+function syChange() {
+  SY.start = $('#sy-start').value;
+  SY.end = $('#sy-end').value;
+  SY.first = +$('#sy-first').value || 1;
+  if ($('#sy-fwk')) SY.firstWk = +$('#sy-fwk').value || 1;
+  saveSY();
+}
+function pushOff(n, s, e) {
+  if (!ISO.test(s)) return;
+  if (!ISO.test(e) || e < s) e = s;
+  if (SY.off.some(o => o.s === s && o.e === e)) return;              // no duplicates
+  SY.off.push({ n: n || 'No school', s, e });
+  SY.off.sort((a, b) => a.s.localeCompare(b.s));
+}
+function addOff() {
+  const n = $('#sy-on').value.trim(), s = $('#sy-os').value, e = $('#sy-oe').value || s;
+  if (!s) { $('#symsg').textContent = 'Pick the first day of the break.'; return; }
+  pushOff(n, s, e);
+  $('#sy-on').value = $('#sy-os').value = $('#sy-oe').value = '';
+  saveSY(); rSY();
+  $('#symsg').textContent = 'Break added. Press “Re-apply to calendar” to update your classes.';
+}
+function rmOff(i) { SY.off.splice(i, 1); saveSY(); rSY(); }
+
+/* School calendar from ANY file: .ics is read locally; everything else by AI. */
+const NO_SCHOOL = /no school|no classes|holiday|break|pd day|p\.d\.|professional|closed|day off|vacation|reading week|statutory|thanksgiving|christmas|easter|labou?r day|remembrance|family day|civic|victoria day|good friday|teacher/i;
+async function importCal(f) {
+  const msg = $('#symsg');
+  if (!f) return;
+  msg.textContent = 'Reading your school calendar…';
+  try {
+    const src = await loadSource(f);
+    if (src.kind === 'ics') {                                        // local, no AI, no credit used
+      let n = 0;
+      parseICS(src.text).forEach(ev => {
+        const title = ev.title || '', s = ev.s.ymd;
+        let e = ev.e ? (ev.e.all ? fmt(addDays(new Date(ev.e.ymd + 'T00:00'), -1)) : ev.e.ymd) : s;
+        if (e < s) e = s;
+        if (/first day/i.test(title) && /school|class/i.test(title)) SY.start = s;
+        else if (/last day/i.test(title) && /school|class/i.test(title)) SY.end = s;
+        else if (NO_SCHOOL.test(title)) { pushOff(title, s, e); n++; }
+      });
+      saveSY(); rSY();
+      msg.textContent = `Calendar file read: ${n} no-school entries found. Check the dates, then press “Re-apply to calendar”.`;
+      return;
+    }
+    if (!hasAI()) { msg.textContent = 'Add your AI key in script.js to read this file automatically. You can enter dates by hand below, or use an .ics file.'; return; }
+    if (!usePro()) return;
+    const reply = unfence(await askSource(src, SYCAL_PROMPT(fmt(new Date()))));
+    const d = JSON.parse(reply.slice(reply.indexOf('{'), reply.lastIndexOf('}') + 1));
+    if (ISO.test(d.start || '')) SY.start = d.start;
+    if (ISO.test(d.end || '')) SY.end = d.end;
+    (Array.isArray(d.noSchool) ? d.noSchool : []).forEach(o => pushOff(String(o.name || 'No school'), o.start, o.end));
+    saveSY(); rSY();
+    msg.textContent = `Calendar read: ${SY.off.length} no-school entries. Check the dates, then press “Re-apply to calendar”.`;
+  } catch (e) {
+    console.error('School calendar error:', e);
+    msg.textContent = 'Couldn’t read that calendar: ' + e.message;
+  }
+}
+
+/* Put the classes on the calendar for every school day between first and last day. */
+function applyTimetable(classes) {
+  if (!ISO.test(SY.start) || !ISO.test(SY.end) || SY.end < SY.start) {
+    throw new Error('Set a valid first day and last day of school first.');
+  }
+  const isOff = ds => SY.off.some(o => ds >= o.s && ds <= o.e);
+  const cycLabels = [...new Set(classes.flatMap(c => c.cyc))].sort(natSort);   // e.g. ["1","2"]
+  const wkLabels = [...new Set(classes.flatMap(c => c.wk))].sort(natSort);     // e.g. ["A","B"]
+  const N = cycLabels.length, M = wkLabels.length;
+
+  for (let i = EV.length; i--;) if (EV[i].tt) EV.splice(i, 1);       // replace any earlier import
+
+  let count = 0, added = 0, skipped = 0, weekCount = -1, lastMon = '';
+  for (let d = new Date(SY.start + 'T00:00'); fmt(d) <= SY.end; d = addDays(d, 1)) {
+    const dow = d.getDay(), ds = fmt(d);
+    if (dow === 0 || dow === 6) continue;                            // weekends: no school
+    if (isOff(ds)) { skipped++; continue; }                          // holidays and breaks
+
+    const mon = fmt(addDays(d, -((dow + 6) % 7)));                   // Monday of this week
+    if (mon !== lastMon) { weekCount++; lastMon = mon; }             // week rotation advances on school weeks
+    const cyc = N ? cycLabels[(count + SY.first - 1) % N] : null;    // cycle day advances on school days
+    const wk = M ? wkLabels[(weekCount + SY.firstWk - 1) % M] : null;
+    count++;
+
+    classes.forEach(c => {
+      if (c.wd.length && !c.wd.includes(dow)) return;                // weekday match (if given)
+      if (c.cyc.length && !c.cyc.includes(cyc)) return;              // cycle-day match (if given)
+      if (c.wk.length && !c.wk.includes(wk)) return;                 // week match (if given)
+      EV.push({
+        id: uid++, title: c.title, type: 'class', date: ds, time: c.start, end: c.end, loc: c.loc,
+        note: [c.block, c.cyc.length ? 'Day ' + cyc : '', c.wk.length ? 'Week ' + wk : ''].filter(Boolean).join(' · '),
+        tt: true
+      });
+      added++;
+    });
+  }
+  renderCal();
+  return { added, count, skipped, N, M };
+}
+
+/* Timetable from a .ics file: its events ARE the classes (no AI, no cycle maths). */
+function importTTfromICS(text) {
+  const limit = ISO.test(SY.end) ? SY.end : fmt(addDays(new Date(), 400));
+  const isOff = ds => SY.off.some(o => ds >= o.s && ds <= o.e);
+  for (let i = EV.length; i--;) if (EV[i].tt) EV.splice(i, 1);
+  let added = 0;
+  parseICS(text).forEach(ev => {
+    if (!ev.s.hm || !ev.title) return;                               // timed events only
+    icsDates(ev, limit).forEach(ds => {
+      if (ev.ex.includes(ds) || isOff(ds) || added >= 3000) return;
+      EV.push({ id: uid++, title: ev.title, type: 'class', date: ds, time: ev.s.hm,
+        end: ev.e && !ev.e.all && ev.e.hm > ev.s.hm ? ev.e.hm : '', loc: ev.loc || '', tt: true });
+      added++;
+    });
+  });
+  renderCal();
+  return added;
 }
 
 async function importTT(f) {
   const msg = $('#imsg');
   if (!f) return;
-  if (!f.type.startsWith('image/')) { msg.textContent = 'Please upload an image (PNG or JPG) of your timetable.'; return; }
-  if (!hasAI()) { msg.textContent = f.name + ' received. Add your AI key in script.js to read timetables automatically.'; return; }
-  if (!usePro()) return;
   msg.textContent = 'Reading your timetable…';
   try {
-    const image = await fileToDataURL(f);
-    const reply = await callAI(TT_PROMPT, { image, model: CONFIG.VISION_MODEL, temperature: 0 });
-    const classes = parseTimetable(reply);
-    if (!classes.length) throw new Error('No classes found');
+    const src = await loadSource(f);
 
-    const today = dayStart();
-    let added = 0;
-    classes.forEach(c => {
-      c.days.forEach(dow => {
-        // first date on or after today that falls on this weekday
-        const first = addDays(today, (dow - today.getDay() + 7) % 7);
-        for (let k = 0; k < 12; k++) {                          // repeat for 12 weeks
-          const date = fmt(addDays(first, 7 * k));
-          const dup = EV.some(e => e.type === 'class' && e.title === c.title && e.date === date && e.time === c.start);
-          if (dup) continue;                                    // importing twice won't duplicate
-          EV.push({ id: uid++, title: c.title, type: 'class', date, time: c.start, end: c.end, loc: c.loc });
-          added++;
-        }
-      });
-    });
-    renderCal();
-    msg.textContent = `Added ${classes.length} class${classes.length > 1 ? 'es' : ''} (${added} events, weekdays only, repeating for 12 weeks). Check the times and edit any that look off.`;
+    if (src.kind === 'ics') {                                        // calendar file: local
+      const n = importTTfromICS(src.text);
+      msg.textContent = n ? `Added ${n} class events from your calendar file.`
+        : 'No timed events found in that file. If it is your school calendar, use “Upload school calendar” instead.';
+      return;
+    }
+    if (!hasAI()) { msg.textContent = f.name + ' received. Add your AI key in script.js to read timetables automatically.'; return; }
+    if (!usePro()) return;
+
+    const classes = parseTimetable(await askSource(src, TT_PROMPT));
+    if (!classes.length) throw new Error('No classes found');
+    LAST_TT = classes;
+    LS.set(ttKey(), LAST_TT);
+    rSY();
+    msg.textContent = describeApply(classes, applyTimetable(classes));
   } catch (e) {
     console.error('Timetable import error:', e);
-    msg.textContent = 'Couldn’t read that timetable. Try a sharper, straight-on image with the times visible.';
+    msg.textContent = e.message === 'No classes found'
+      ? 'I couldn’t find any classes in that file. Try a clearer image or another format (PDF, HTML or .ics).'
+      : 'Couldn’t import that timetable: ' + e.message;
   }
+}
+function reapplyTT() {
+  const msg = $('#symsg');
+  try { msg.textContent = describeApply(LAST_TT, applyTimetable(LAST_TT)); }
+  catch (e) { msg.textContent = e.message; }
+}
+function describeApply(classes, r) {
+  const sys = [r.N ? r.N + '-day cycle' : '', r.M ? r.M + '-week rotation' : ''].filter(Boolean).join(' + ');
+  return `Added ${classes.length} classes as ${r.added} calendar events across ${r.count} school days`
+    + (sys ? ` (${sys})` : '') + `, ${shortDate(SY.start)} to ${shortDate(SY.end)}, skipping ${r.skipped} break day${r.skipped === 1 ? '' : 's'}.`
+    + (SY.off.length ? '' : ' Add your holidays and breaks in School year, then press Re-apply.');
+}
+function clearTT() {
+  for (let i = EV.length; i--;) if (EV[i].tt) EV.splice(i, 1);
+  renderCal();
+  $('#symsg').textContent = 'Imported classes removed from the calendar.';
 }
 const dz = $('#dz');
 ['dragenter', 'dragover'].forEach(t => dz.addEventListener(t, e => { e.preventDefault(); dz.classList.add('over'); }));
@@ -475,6 +779,8 @@ function setMd(m) {
   $('#mr').hidden = true;
 }
 
+/* [FIX 2] The AI is told the exact layout, then the reply is cleaned and
+   rendered inside a container (.res.md) with uniform spacing. */
 const MEAL_FORMAT = `Format rules (follow exactly):
 - Plain text only. Do NOT use emojis, symbols, icons or tables.
 - Use a numbered list written as "1.", "2.", "3." (digits followed by a period).
@@ -573,9 +879,6 @@ function renderHab() {
 
 /* ---------------------------------------------------------------------
    9. AUTH + PROFILE
-   [FIX 6] Login / sign-up now goes through Firebase (auth.js). If Firebase
-   isn't configured yet, the old local-only login is used as a fallback so
-   you can keep testing.
    --------------------------------------------------------------------- */
 const SWATCHES = [['#e6dcef', '#cdb9e3'], ['#f3e6ef', '#cdb9e3'], ['#ddd0ec', '#a98ccf'], ['#efd9de', '#cdb9e3'], ['#e9e0f2', '#bfa9d6'], ['#cdb9e3', '#f3ece1']];
 const DEFAULT_AVATAR = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" class="def" stroke="#5a4580" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/></svg>';
@@ -674,13 +977,11 @@ function mode(x) {
 function open_() { mode('up'); $('#ov').classList.add('on'); }
 function shut() { $('#ov').classList.remove('on'); authErr(''); }
 
-/* [FIX 6] Show an error message inside the modal. */
 function authErr(t) { const e = $('#aerr'); if (e) { e.textContent = t || ''; e.hidden = !t; } }
 function authBusy(b) {
   ['#ob', '#osw', '#gbtn'].forEach(s => { const el = $(s); if (el) el.disabled = b; });
 }
 
-/* [FIX 6] Email + password button. Uses Firebase when available. */
 async function auth() {
   const email = $('#ae').value.trim(), pw = $('#ap').value, name = $('#an').value.trim();
   authErr('');
@@ -706,7 +1007,6 @@ async function auth() {
   startUser(email, name, null, { fresh: true, isNew: authMode === 'up' });
 }
 
-/* [FIX 6] "Continue with Google" button. */
 async function googleAuth() {
   authErr('');
   if (!window.azAuth) {
@@ -724,7 +1024,6 @@ async function googleAuth() {
   }
 }
 
-/* [FIX 6] Called by auth.js after any Firebase sign-in or session restore. */
 window.onFirebaseUser = function (fb, o = {}) {
   if (!fb) return;
   startUser(fb.email || (fb.uid + '@firebase.user'), fb.displayName, fb.photoURL, { ...o, fbUid: fb.uid });
@@ -832,6 +1131,7 @@ function loadEV() {
   EV.length = 0;
   LS.get(evKey(), []).forEach(e => EV.push(e));
   uid = EV.reduce((m, e) => Math.max(m, e.id + 1), 0);
+  loadSY();   // school year settings + last timetable follow the signed-in user
 }
 function saveEV() { if (APP_READY) { LS.set(evKey(), EV); checkDue(); } }
 function savePL() { if (APP_READY) LS.set(plKey(), PL); }
@@ -1172,8 +1472,6 @@ const toPoint = f => {
   return { n: f.text || (f.place_name || '').split(',')[0], a: f.place_name || '', lat: c[1], lon: c[0] };
 };
 
-/* [FIX 4] OpenStreetMap Nominatim geocoder: free, no key, and good at
-   street addresses, schools and campus buildings. Light use only (1 req/sec). */
 async function nominatim(q, o = {}) {
   const p = new URLSearchParams({ format: 'jsonv2', q, limit: o.limit || 5 });
   if (o.prox) {                      // prefer (not require) results near the user / map
@@ -1190,9 +1488,6 @@ async function nominatim(q, o = {}) {
   }));
 }
 
-/* [FIX 4] One geocoder for everything. Returns a list of {n, a, lat, lon}.
-   Order: MapTiler (if a key exists) then OpenStreetMap, trying the full text
-   first and then a shorter version (drops a leading "Room 204," style part). */
 async function geo(q, o = {}) {
   const variants = [q];
   const parts = q.split(',').map(s => s.trim()).filter(Boolean);
@@ -1209,10 +1504,6 @@ async function geo(q, o = {}) {
 async function mapSearch() {
   const q = $('#mq').value.trim();
   if (!q || !initMap()) return;
-  // [FIX 4] Before, any text containing words like "library", "station", "market"
-  // or "study" was treated as a category search, so real addresses such as
-  // "Library Rd" or a school with "Station" in its name never got looked up.
-  // Now only short, address-free phrases count as category searches.
   const looksLikeAddress = /\d/.test(q) || q.includes(',') || q.split(/\s+/).length > 3;
   const c = !looksLikeAddress && Object.keys(CAT_KEYWORDS).find(k => CAT_KEYWORDS[k].test(q));
   if (c) return nearby(c);
@@ -1320,8 +1611,7 @@ async function osrm(m, f, t) {
   const q = d.routes[0];
   return (routeCache[key] = { dur: q.duration, dist: q.distance, coords: q.geometry.coordinates, steps: q.legs[0].steps });
 }
-/* [FIX 4] Uses the shared geocoder, so saved addresses resolve with or
-   without a MapTiler key. */
+
 async function ensureCoords(p) {
   if (p.lat != null) return true;
   try {
@@ -1439,8 +1729,7 @@ function drawSaved() {
     }
   });
 }
-/* [FIX 4] Saving a place now always tries to find it on the map (MapTiler
-   first, then OpenStreetMap), and tells you clearly if it couldn't. */
+
 async function addPl() {
   const n = $('#pnm').value.trim(), a = $('#pad').value.trim();
   if (!n || !a) { say('Enter a name and an address or building.'); return; }
@@ -1509,7 +1798,6 @@ function gap() {
 
 /* ---------------------------------------------------------------------
    12. PLANS (free tries / Pro)
-   [FIX 6] Credits are now stored per account (guests share one allowance).
    --------------------------------------------------------------------- */
 const FREE_TRIES = 5;
 const usedKey = () => 'azcend_used' + (user ? '_' + user.email : '');
@@ -1560,7 +1848,6 @@ function closePlans() { $('#pov').classList.remove('on'); }
 function upgrade() {
   if (CONFIG.CHECKOUT_URL) {
     const sep = CONFIG.CHECKOUT_URL.includes('?') ? '&' : '?';
-    // [FIX 6] If the user is signed in, pass their email / Firebase id to a
     // Stripe Payment Link so the payment can be matched to the account.
     let extra = '';
     if (user) {
@@ -1601,13 +1888,8 @@ function dueList() {
     .sort((a, b) => a.d - b.d);
 }
 
-/* [FIX 3] NOTIFICATIONS TAB
-   An item is "upcoming" if it is:
-     - an assignment or exam due within the next 5 days, or
-     - a class today (not started yet) or within the next 2 days.
-   Each item is unread until the user clicks "Mark as read", "Mark all as
-   read", or simply leaves the Notifications page (viewing counts as read).
-   The tab only exists in the nav while at least one unread item exists. */
+/* NOTIFICATIONS TAB*/
+
 const READ_KEY = 'azcend_read';
 const NOTIF_KIND = { assignment: 'Assignment', deadline: 'Exam or deadline', class: 'Class' };
 
@@ -1672,7 +1954,7 @@ function checkDue() {
   $('#bellc').textContent = due.length;
   $('#bellc').hidden = !due.length;
   if (!$('#bpan').hidden) rBell();
-  refreshNotif();   // [FIX 3] keep the Notifications tab in sync
+  refreshNotif();   
 }
 function rBell() {
   const due = dueList();
@@ -1728,8 +2010,8 @@ const minOpts = (a, sel) => a.map(v => `<option value="${v}"${v === sel ? ' sele
 
 function rMeth() {
   $('#mlist').innerHTML = SMT.map((m, i) => `<details class="mm" name="meth"><summary><span class="mn">${esc(m.n)}</span><span class="ms2">${esc(m.t || 'Your own method')}</span><i class="pm"></i></summary><div class="mb"><ul class="mstep">${m.p.map(x => `<li>${esc(x)}</li>`).join('')}</ul><div class="mact"><button class="btn" onclick="openSess(${i})">Start session</button>${i === 1 ? '<button class="btn g" onclick="document.querySelector(\'#rt\').scrollIntoView({behavior:\'smooth\',block:\'center\'})">Open scheduler</button>' : ''}${m.custom ? `<button class="btn g" onclick="delMeth(${i})">Delete</button>` : ''}</div></div></details>`).join('')
-    + `<details class="mm" name="meth" id="mnew"><summary><span class="mn">Create your own method</span><span class="ms2">Build a routine that fits you</span><i class="pm"></i></summary><div class="mb"><div class="row" style="margin:0"><input id="mnn" placeholder="Method name (e.g. Flashcard sprint)" style="flex:1;min-width:200px"><input id="mnt" placeholder="Short tagline (optional)" style="flex:1;min-width:200px"></div><textarea id="mns" rows="4" placeholder="Your steps, one per line&#10;Write 10 flashcards&#10;Quiz yourself without notes&#10;Redo the ones you missed"></textarea><div class="row" style="margin:0"><label class="muted" for="mnf">Focus</label><select id="mnf">${minOpts([10, 15, 20, 25, 30, 45], 20)}</select><label class="muted" for="mnb">Rest</label><select id="mnb">${minOpts([3, 5, 10], 5)}</select><button class="btn" onclick="addMeth()">Save method</button></div><p class="muted" id="mnmsg"></p></div></details>`;
-}
+    + `<details class="mm mnew" name="meth" id="mnew"><summary><span class="mplus" aria-hidden="true">+</span><span class="mn">Create your own method</span><span class="ms2">Build a routine that fits you</span><i class="pm"></i></summary><div class="mb"><div class="row" style="margin:0"><input id="mnn" placeholder="Method name (e.g. Flashcard sprint)" style="flex:1;min-width:200px"><input id="mnt" placeholder="Short tagline (optional)" style="flex:1;min-width:200px"></div><textarea id="mns" rows="4" placeholder="Your steps, one per line&#10;Write 10 flashcards&#10;Quiz yourself without notes&#10;Redo the ones you missed"></textarea><div class="row" style="margin:0"><label class="muted" for="mnf">Focus</label><select id="mnf">${minOpts([10, 15, 20, 25, 30, 45], 20)}</select><label class="muted" for="mnb">Rest</label><select id="mnb">${minOpts([3, 5, 10], 5)}</select><button class="btn" onclick="addMeth()">Save method</button></div><p class="muted" id="mnmsg"></p></div></details>`;
+  }
 function addMeth() {
   const n = $('#mnn').value.trim();
   const steps = $('#mns').value.split('\n').map(x => x.trim()).filter(Boolean);
@@ -2164,9 +2446,6 @@ function addLink() {
 
 /* ---------------------------------------------------------------------
    INIT
-   [FIX 6] The old restoreSession() block is gone: Firebase restores the
-   session itself (auth.js -> onFirebaseUser). The local-only session is
-   restored by legacyRestore() when Firebase isn't configured.
    --------------------------------------------------------------------- */
 go('home');
 rAdv();

@@ -151,32 +151,95 @@
             <span class="pill">Transition</span>
             <h1>Settle <em>in</em></h1>
             <p class="sub">Your calendar and meals, in one place.</p>
+
             <div class="split">
-                <div class="card">
-                    <div class="cn">
-                        <h2 id="mt" style="margin:0"></h2>
-                        <div class="row" style="margin:0"><button class="btn" onclick="openEv(null,sel)">Add
-                                event</button><button class="btn g" onclick="mon(-1)"
-                                aria-label="Previous month">‹</button><button class="btn g"
-                                onclick="mon(0)">Today</button><button class="btn g" onclick="mon(1)"
-                                aria-label="Next month">›</button></div>
-                    </div>
-                    <div class="cal" id="cal" style="margin-top:20px"></div>
-                    <p class="muted" style="margin-top:16px">Click a day to add an event. Drag an event onto another day
-                        to move it.</p>
-                </div>
-                <div class="side"><label class="drop" id="dz"><input type="file" accept="image/*" hidden
-                            onchange="importTT(this.files[0])"><b>Drop your timetable here</b><span class="muted">or
-                            click to upload. We’ll add your classes and reminders.</span><span class="muted"
-                            id="imsg"></span></label>
+                <div class="leftcol">
                     <div class="card">
-                        <h3 id="dh"></h3>
-                        <ul id="dl"></ul>
-                        <h3 style="margin-top:18px">Coming up</h3>
-                        <ul id="up"></ul>
+                        <div class="cn">
+                            <h2 id="mt" style="margin:0"></h2>
+                            <div class="row" style="margin:0">
+                                <button class="btn" onclick="openEv(null,sel)">Add event</button>
+                                <button class="btn g" onclick="mon(-1)" aria-label="Previous month">‹</button>
+                                <button class="btn g" onclick="mon(0)">Today</button>
+                                <button class="btn g" onclick="mon(1)" aria-label="Next month">›</button>
+                            </div>
+                        </div>
+                        <div class="cal" id="cal" style="margin-top:20px"></div>
+                        <p class="muted" style="margin-top:16px">Click a day to add an event. Drag an event onto another day to move it.</p>
+                    </div>
+
+                    <!-- Wide timetable drop box, under the calendar -->
+                    <label class="drop wide" id="dz">
+                        <input type="file" accept="image/*,.pdf,.html,.htm,.ics,.txt,.csv" hidden
+                            onchange="importTT(this.files[0]);this.value=''">
+                        <b>Drop your timetable here</b>
+                        <span class="muted">or click to upload</span>
+                        <span class="muted dzmsg" id="imsg"></span>
+                    </label>
+                </div>
+
+                    <!-- Right column now holds only the day list, and stays in view while you scroll -->
+                    <div class="side sticky">
+                        <div class="card">
+                            <h3 id="dh"></h3>
+                            <ul id="dl"></ul>
+                            <h3 style="margin-top:18px">Coming up</h3>
+                            <ul id="up"></ul>
+                        </div>
+                    </div>
+                </div><!-- end .split (your paste was missing this closing tag) -->
+
+                <!-- School year: full-width row, three equal columns -->
+                <div class="card b sycard" id="sycard" style="margin-top:32px">
+                    <div class="sy-head">
+                        <h2 style="margin:0">School year</h2>
+                        <p class="muted">Classes go on every school day (Mon to Fri) between the first and last day, skipping your breaks. Enter the dates yourself or upload your school calendar.</p>
+                    </div>
+                    <div class="sy-grid">
+                        <div class="sy-col">
+                            <h3>Dates</h3>
+                            <label class="muted" for="sy-start">First day</label>
+                            <input type="date" id="sy-start" onchange="syChange()">
+                            <label class="muted" for="sy-end">Last day</label>
+                            <input type="date" id="sy-end" onchange="syChange()">
+                            <label class="muted" for="sy-first">First school day is</label>
+                            <select id="sy-first" onchange="syChange()">
+                                <option value="1">Day 1 / A</option><option value="2">Day 2 / B</option>
+                                <option value="3">Day 3 / C</option><option value="4">Day 4 / D</option>
+                                <option value="5">Day 5 / E</option><option value="6">Day 6 / F</option>
+                            </select>
+                            <label class="muted" for="sy-fwk">First week is</label>
+                            <select id="sy-fwk" onchange="syChange()">
+                                <option value="1">Week 1 / A</option><option value="2">Week 2 / B</option>
+                                <option value="3">Week 3 / C</option><option value="4">Week 4 / D</option>
+                            </select>
+                            <p class="muted" style="font-size:.8rem">The Day and Week settings only matter if your timetable rotates.</p>
+                        </div>
+
+                        <div class="sy-col">
+                            <h3>Breaks and holidays</h3>
+                            <input id="sy-on" placeholder="Name (e.g. Winter break)">
+                            <div class="sy-pair">
+                                <input type="date" id="sy-os" aria-label="First day off">
+                                <input type="date" id="sy-oe" aria-label="Last day off">
+                            </div>
+                            <button class="btn s" onclick="addOff()">Add break</button>
+                            <ul id="sy-off"></ul>
+                        </div>
+
+                        <div class="sy-col">
+                            <h3>Import and apply</h3>
+                            <label class="btn g sy-btn">Upload school calendar
+                                <input type="file" accept="image/*,.pdf,.html,.htm,.ics,.txt,.csv" hidden
+                                    onchange="importCal(this.files[0]);this.value=''"></label>
+                            <button class="btn sy-btn" id="sy-re" onclick="reapplyTT()" hidden>Re-apply to calendar</button>
+                            <button class="btn g sy-btn" onclick="clearTT()">Remove imported classes</button>
+                            <p class="muted" id="symsg"></p>
+                        </div>
                     </div>
                 </div>
-            </div>
+            </div>     
+         
             <div class="split" style="margin-top:32px">
                 <div class="card">
                     <h2>Meals</h2>
@@ -501,6 +564,22 @@
                 </div>
                 <div id="pinfo" style="margin-top:20px"></div>
             </div>
+            <div class="card" style="margin-top:32px">
+                <h2>Connected accounts</h2>
+                <p class="muted">Save these once. Networking uses them when you connect, so it knows where to look for events.</p>
+                <div style="display:grid;gap:10px;margin-top:16px;max-width:520px">
+                    <label class="muted" for="lk-ig">School Instagram (handle or link)</label>
+                    <input id="lk-ig" placeholder="@yourschool">
+                    <label class="muted" for="lk-clubs">Club Instagram accounts (separate with commas)</label>
+                    <input id="lk-clubs" placeholder="@gamesclub, @musicsociety">
+                    <label class="muted" for="lk-gm">Gmail address</label>
+                    <input id="lk-gm" type="email" placeholder="you@gmail.com">
+                    <div class="row" style="margin:6px 0 0">
+                        <button class="btn" onclick="saveLinks()">Save accounts</button>
+                        <span class="muted" id="lkmsg"></span>
+                    </div>
+                </div>
+            </div>
             <div class="card b" style="margin-top:32px">
                 <h2>My shortcuts</h2>
                 <div class="row" id="links"></div>
@@ -510,7 +589,7 @@
             <div class="row" style="margin-top:24px"><button class="btn g" onclick="logout()">Log out</button></div>
         </section>
 
-        <!-- 2. NOTIFICATIONS PAGE: added right before </main> -->
+        <!-- NOTIFICATIONS PAGE: only reachable from the Notifications tab, which script.js shows only while there are unread upcoming items. -->
         <section class="page" id="p-notifications">
             <span class="pill">Notifications</span>
             <h1>Coming <em>up</em></h1>
@@ -676,8 +755,9 @@
             <div id="rbd"></div>
         </div>
     </div>
-    
-    <!-- 1. LOGIN / SIGN-UP MODAL -->
+
+    <!-- LOGIN / SIGN-UP MODAL. Email + password and "Continue with Google" are
+     handled by auth() / googleAuth() in script.js, which call Firebase (auth.js). -->
     <div class="ov" id="ov" onclick="if(event.target===this)shut()">
         <div class="card" role="dialog" aria-modal="true">
             <h2 id="ot"></h2>
@@ -696,19 +776,13 @@
                 <input id="an" placeholder="Name" autocomplete="name">
                 <input id="ae" type="email" placeholder="student@university.edu" autocomplete="email">
                 <input id="ap" type="password" placeholder="Password (6+ characters)" autocomplete="current-password"
-                       onkeydown="if(event.key==='Enter')auth()">
+                    onkeydown="if(event.key==='Enter')auth()">
                 <p class="aerr" id="aerr" role="alert" hidden></p>
                 <button class="btn" id="ob" onclick="auth()"></button>
                 <button class="btn g" id="osw" onclick="mode(authMode==='up'?'in':'up')"></button>
                 <button class="btn g" onclick="shut()">Not now</button>
             </div>
         </div>
-    </div>
-
-    <!-- 4. Address input with save on Enter (Map Sidebar Example) -->
-    <div class="sidebar">
-        <input id="pad" placeholder="Address or building" style="flex:1;min-width:0"
-               onkeydown="if(event.key==='Enter')addPl()">
     </div>
 
     <!-- 5. Timetable upload allowing re-uploading the same file -->
@@ -718,7 +792,8 @@
     <script src="../JS/script.js"></script>
 
     <!-- Firebase auth (ES module). Must come AFTER script.js. -->
-    <script type="module" src="../JS/auth-ui.js"></script>
+    <script type="module" src="../JS/auth.js"></script>
+
 </body>
 
 </html>

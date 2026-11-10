@@ -3961,3 +3961,63 @@ textarea {
 .res.md li > p:last-child { margin-bottom: 0; }
 .res.md h1, .res.md h2, .res.md h3 { font-size: 1rem; margin: 0 0 8px; }
 
+/* ===== Transition layout ===== */
+/* Two columns: flexible calendar + fixed-width side column, same 32px gap everywhere */
+.split { grid-template-columns: minmax(0, 1fr) 340px; gap: 32px; align-items: start; }
+.leftcol, .side { display: grid; gap: 32px; min-width: 0; }
+.side.sticky { position: sticky; top: 96px; }
+
+/* Wide, short timetable drop strip, same width as the calendar */
+.drop.wide {
+    width: 100%;
+    min-height: 0;
+    padding: 22px 28px;
+    flex-direction: row;
+    flex-wrap: wrap;
+    justify-content: center;
+    align-items: center;
+    gap: 6px 14px;
+}
+.drop.wide b { font-size: 1rem; }
+.drop.wide .dzmsg { flex-basis: 100%; text-align: center; font-size: .85rem; }
+.drop.wide .dzmsg:empty { display: none; }
+
+/* School year card: three equal columns, every field full width */
+.sy-head { margin-bottom: 20px; }
+.sy-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 32px; }
+.sy-col { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.sy-col h3 { margin-bottom: 2px; }
+.sy-col input, .sy-col select { width: 100%; }
+.sy-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.sy-btn { width: 100%; text-align: center; cursor: pointer; }
+
+/* Tablet and phone: stack everything */
+@media (max-width: 900px) {
+    .split { grid-template-columns: 1fr; }
+    .side.sticky { position: static; }
+    .sy-grid { grid-template-columns: 1fr; gap: 24px; }
+}
+
+/* "Create your own method": dashed outline, tinted background and a plus badge */
+.mm.mnew {
+    margin-top: 20px;
+    border: 1.5px dashed var(--accent);
+    border-radius: 10px;
+    background: #f1eaf6;
+}
+.mm.mnew summary { padding: 22px 20px; }
+.mm.mnew .mb { padding: 0 20px 26px; }
+.mm.mnew .mn { color: var(--accent); }
+
+.mplus {
+    display: inline-grid;
+    place-items: center;
+    width: 30px;
+    height: 30px;
+    flex: none;
+    border-radius: 50%;
+    background: var(--deep);
+    color: #f3ece1;
+    font-size: 1.2rem;
+    line-height: 1;
+}
