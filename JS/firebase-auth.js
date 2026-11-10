@@ -3,7 +3,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/fireba
 import { getAuth, GoogleAuthProvider } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 
 const firebaseConfig = {
-  apiKey: "AIzaSyBfZk13FM9eVVW4xbtkV8ZrrmX6zOcudl8",
+  apiKey: "",
   authDomain: "web-design-project-94463.firebaseapp.com",
   projectId: "web-design-project-94463",          // confirm in your console
   storageBucket: "web-design-project-94463.firebasestorage.app",

@@ -6,8 +6,8 @@
    1. SETTINGS
    --------------------------------------------------------------------- */
 const CONFIG = {
-  MAPTILER_KEY: 'O23PDLswcoaK3ruYRya4',   // https://cloud.maptiler.com/account/keys/
-  AI_KEY: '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',             // https://console.groq.com/
+  MAPTILER_KEY: '',   // https://cloud.maptiler.com/account/keys/
+  AI_KEY: '',             // https://console.groq.com/
   AI_MODEL: 'openai/gpt-oss-120b',     // text model (meals, chat, invites...)
   // The text model above cannot see images. Timetable photos use
   // this vision-capable Groq model instead. Check https://console.groq.com/docs/vision
